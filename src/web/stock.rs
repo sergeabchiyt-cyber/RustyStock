@@ -468,7 +468,8 @@ fn company_facts(
     .show(html! {
         dl class="flex flex-1 flex-col divide-y divide-[var(--os-line)]" {
             @for (name, value) in facts {
-                div class="flex flex-1 items-center justify-between gap-4 px-4 py-2.5 text-[13px]" {
+                // With all nine rows they share the chart's height. Without the SEC's five they'd be too tall.
+                div class={ "flex items-center justify-between gap-4 px-4 py-2.5 text-[13px]" @if company.is_some() { " flex-1" } } {
                     dt class="shrink-0 text-muted-foreground" { (lang.t(name)) }
                     dd class="text-end text-foreground [overflow-wrap:anywhere]" { bdi { (value) } }
                 }

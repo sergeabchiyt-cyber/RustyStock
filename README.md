@@ -24,6 +24,8 @@ OpenStock is made by the [Open Dev Society](https://opendevsociety.org) and its 
 You need [Rust](https://rustup.rs) 1.85 or newer and a C compiler, which SQLite is built with.
 
 ```sh
+git clone https://github.com/sergeabchiyt-cyber/RustyStock.git
+cd RustyStock
 cargo run --release
 ```
 

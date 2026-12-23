@@ -824,7 +824,7 @@ fn self_host(ctx: &Ctx) -> Markup {
                 }
             }
             div class="os-container os-cell os-rule-b flex flex-col gap-6 min-[768px]:flex-row min-[768px]:items-center min-[768px]:justify-between" {
-                p class="os-desc max-w-[620px]" { b { "Then open localhost:3000 in your browser." } " It’s the same app, and it’s yours. The README has every setting, and a Dockerfile for servers." }
+                p class="os-desc max-w-[620px]" { b { "Then open localhost:3000 in your browser." } " It’s the same app, and it’s yours. The README covers every step, and there’s a Dockerfile for servers." }
                 @if let Some(url) = source { (button(url, html! { "Full setup in the README" })) }
             }
         }

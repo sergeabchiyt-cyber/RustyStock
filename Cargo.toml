@@ -6,7 +6,7 @@ rust-version = "1.85"
 description = "A Rust port of OpenStock: charts, watchlists and price alerts in one self-hosted program"
 license = "AGPL-3.0-only"
 # Shown as the "Source code" link on every page. SOURCE_URL overrides it.
-#repository = "https://github.com/YOUR-USERNAME/RustyStock"
+repository = "https://github.com/sergeabchiyt-cyber/RustyStock"
 readme = "README.md"
 keywords = ["stocks", "finance", "self-hosted", "axum", "dashboard"]
 categories = ["web-programming::http-server", "finance"]
