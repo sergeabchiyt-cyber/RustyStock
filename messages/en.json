@@ -1,0 +1,639 @@
+{
+ "Common": {
+  "notAvailable": "N/A",
+  "close": "Close",
+  "cancel": "Cancel",
+  "save": "Save",
+  "loading": "Loading"
+ },
+ "Language": {
+  "label": "Language"
+ },
+ "Options": {
+  "investmentGoals": {
+   "growth": "Growth",
+   "income": "Income",
+   "balanced": "Balanced",
+   "conservative": "Conservative"
+  },
+  "riskTolerance": {
+   "low": "Low",
+   "medium": "Medium",
+   "high": "High"
+  },
+  "industries": {
+   "technology": "Technology",
+   "healthcare": "Healthcare",
+   "finance": "Finance",
+   "energy": "Energy",
+   "consumerGoods": "Consumer Goods"
+  }
+ },
+ "Password": {
+  "rules": {
+   "min8": "At least 8 characters",
+   "upper": "At least 1 uppercase letter",
+   "lower": "At least 1 lowercase letter",
+   "number": "At least 1 number"
+  },
+  "required": "Password is required",
+  "minLength": "Password must be at least 8 characters",
+  "pattern": "Password must include uppercase, lowercase, and a number",
+  "met": "met",
+  "notMet": "not met",
+  "show": "Show password",
+  "hide": "Hide password"
+ },
+ "Markets": {
+  "names": {
+   "us": "United States",
+   "in": "India",
+   "de": "Germany",
+   "ca": "Canada",
+   "au": "Australia",
+   "sa": "Saudi Arabia",
+   "crypto": "Crypto",
+   "fx": "Forex",
+   "pl": "Poland"
+  },
+  "feed": {
+   "live": "Live",
+   "delayed": "Delayed",
+   "endOfDay": "End of day"
+  },
+  "groups": {
+   "financial": "Financial",
+   "technology": "Technology",
+   "consumer": "Consumer",
+   "banks": "Banks",
+   "industry": "Industry",
+   "finance": "Finance",
+   "energy": "Energy",
+   "growth": "Growth",
+   "resources": "Resources",
+   "consumerHealth": "Consumer & health",
+   "energyMaterials": "Energy & materials",
+   "telecomConsumer": "Telecom & consumer",
+   "majors": "Majors",
+   "more": "More",
+   "commodityFX": "Commodity FX",
+   "banksInsurance": "Banks & insurance",
+   "energyIndustry": "Energy & industry",
+   "consumerTech": "Consumer & tech"
+  }
+ },
+ "WatchlistTable": {
+  "headers": {
+   "company": "Company",
+   "price": "Price",
+   "change": "Change",
+   "marketCap": "Market cap",
+   "action": "Actions"
+  }
+ },
+ "AuthFields": {
+  "email": "Email",
+  "emailRequired": "Email is required",
+  "emailInvalid": "Please enter a valid email address"
+ },
+ "PreferenceFields": {
+  "country": "Country",
+  "investmentGoal": "Investment goal",
+  "riskTolerance": "Risk tolerance",
+  "preferredIndustry": "Preferred industry"
+ },
+ "SignIn": {
+  "title": "Welcome back.",
+  "subtitle": "<b>Sign in to your watchlist, alerts and full company pages.</b> An account is free.",
+  "passwordLabel": "Password",
+  "passwordPlaceholder": "Enter your password",
+  "forgotPassword": "Forgot password?",
+  "submit": "Sign in",
+  "submitting": "Signing in",
+  "noAccount": "Don't have an account?",
+  "createAccount": "Create an account",
+  "failed": "Sign in failed",
+  "invalidCredentials": "Invalid email or password.",
+  "withAccount": "With an account",
+  "withAccountText": "Full company pages, a watchlist of up to {stocks} stocks, and {lists} named lists.",
+  "withoutAccount": "Without one",
+  "withoutAccountText": "The directory of S&P 500 and Nasdaq-100 companies, with a short preview of each one.",
+  "browseStocks": "Browse all US stocks",
+  "subtitleStock": "<b>Sign in to open {symbol}.</b> Full company pages need a free account."
+ },
+ "SignUp": {
+  "title": "Create your account.",
+  "subtitle": "<b>Free and open source.</b> No card needed.",
+  "accountSection": "Account",
+  "fullNameLabel": "Full name",
+  "fullNamePlaceholder": "Your name",
+  "fullNameRequired": "Full name is required",
+  "passwordLabel": "Password",
+  "passwordPlaceholder": "At least 8 characters",
+  "personalize": "Personalize",
+  "personalizeHint": "Used to tailor your welcome email.",
+  "submit": "Create account",
+  "submitting": "Creating account",
+  "haveAccount": "Already have an account?",
+  "signIn": "Sign in",
+  "failed": "Sign up failed",
+  "couldNotCreate": "We could not create your account."
+ },
+ "ForgotPassword": {
+  "title": "Forgot your password?",
+  "subtitle": "<b>Enter your email address.</b> We’ll send you a password reset link.",
+  "submit": "Send reset link",
+  "submitting": "Sending reset link",
+  "remembered": "Remembered it?",
+  "signIn": "Sign in",
+  "sent": "If an account exists for that email, a reset link has been sent.",
+  "emailSubject": "Subject:",
+  "stepSend": "Send your address",
+  "stepOpen": "Open the email",
+  "stepOpenText": "Use its button to choose a new password.",
+  "stepSignIn": "Sign in again",
+  "stepSignInText": "A reset signs out every other session on the account.",
+  "logged": "This server can’t send email. The person running it can find the reset link in its log."
+ },
+ "ResetPassword": {
+  "title": "Choose a new password.",
+  "subtitle": "<b>Enter a new password for your account.</b> A reset signs out every other session.",
+  "newPasswordLabel": "New password",
+  "newPasswordPlaceholder": "Enter a new password",
+  "confirmPasswordLabel": "Confirm password",
+  "confirmPasswordPlaceholder": "Confirm your new password",
+  "confirmRequired": "Please confirm your new password",
+  "mismatch": "Passwords do not match",
+  "submit": "Reset password",
+  "submitting": "Resetting password",
+  "needFreshLink": "Need a fresh link?",
+  "requestAnother": "Request another one",
+  "invalidLink": "Reset link is invalid or expired.",
+  "updated": "Password updated. You can sign in now.",
+  "failed": "Password reset failed",
+  "unableToReset": "Unable to reset your password."
+ },
+ "SocialAuth": {
+  "signInFailed": "Sign in failed",
+  "connectionError": "Check your connection and try again.",
+  "redirecting": "Redirecting",
+  "or": "or",
+  "cancelled": "Sign-in was cancelled. Try again or use your email.",
+  "emailTaken": "This email already has an account. Sign in the way you did before.",
+  "didNotWork": "That didn't work. Try again or use your email."
+ },
+ "CountrySelect": {
+  "placeholder": "Select your country...",
+  "searchPlaceholder": "Search countries...",
+  "empty": "No country found.",
+  "required": "Please select {field}",
+  "hint": "Helps us show market data and news relevant to you."
+ },
+ "ProfilePage": {
+  "metaTitle": "Profile",
+  "memberSince": "member since {date}",
+  "statWatching": "Watching",
+  "statActiveAlerts": "Active alerts",
+  "statPausedAlerts": "Paused alerts",
+  "detailsTitle": "Details",
+  "signInMethodsTitle": "Sign-in methods",
+  "methodCredential": "Email and password",
+  "connected": "Connected",
+  "passwordTitle": "Password",
+  "passwordSub": "Changing it signs out your other devices",
+  "digestTitle": "Email",
+  "digestLabel": "Send me the weekly market summary",
+  "deleteTitle": "Delete account",
+  "deleteSub": "Removes your profile, lists and alerts for good",
+  "deleteLabel": "Type your email address to confirm",
+  "deleteMismatch": "That isn’t the email address of this account.",
+  "deleteSubmit": "Delete my account",
+  "setPassword": "Set a password"
+ },
+ "ProfileForm": {
+  "nameLabel": "Name",
+  "namePlaceholder": "Your name",
+  "nameRequired": "Name is required",
+  "nameMinLength": "At least 2 characters",
+  "saveFailed": "Couldn’t save",
+  "saved": "Profile saved",
+  "submit": "Save changes",
+  "submitting": "Saving",
+  "upToDate": "Up to date"
+ },
+ "PasswordForm": {
+  "currentLabel": "Current password",
+  "currentPlaceholder": "Your current password",
+  "currentRequired": "Enter your current password",
+  "newLabel": "New password",
+  "newPlaceholder": "At least 8 characters",
+  "notChanged": "Password not changed",
+  "changed": "Password changed",
+  "otherDevicesSignedOut": "Other devices were signed out.",
+  "submit": "Change password",
+  "submitting": "Changing"
+ },
+ "Dashboard": {
+  "title": "Markets",
+  "sub": "{status, select, open {open now} holiday {closed for a holiday} regular {regular hours} other {closed now}} · {feed, select, live {live data} delayed {delayed data} other {end of day data}}",
+  "pulseTitle": "Pulse",
+  "pulseSubFinnhub": "Our shared quotes via Finnhub",
+  "pulseSubYahoo": "Delayed quotes via Yahoo Finance",
+  "pulseSubTradingView": "{feed, select, live {Live quotes via TradingView} delayed {Delayed quotes via TradingView} other {End of day quotes via TradingView}}",
+  "moversTitle": "Movers",
+  "leadersTitle": "Leaders",
+  "stockHeatmapTitle": "S&P 500 heatmap",
+  "cryptoHeatmapTitle": "Crypto heatmap",
+  "quotesTitle": "Quotes",
+  "pulseSubYahooLive": "Quotes via Yahoo Finance"
+ },
+ "MarketSwitcher": {
+  "label": "Markets",
+  "open": "Open now",
+  "closed": "Closed now",
+  "holiday": "Closed for a holiday",
+  "regular": "Regular hours"
+ },
+ "PulseTile": {
+  "vsPrevClose": "{change} vs prev close",
+  "unavailable": "Quote unavailable"
+ },
+ "DataFreshness": {
+  "live": "Live · 15s",
+  "asOf": "As of {time} · refreshed hourly",
+  "delayed": "Delayed · refreshed hourly"
+ },
+ "YahooQuotes": {
+  "changePercent": "Change %",
+  "unavailable": "Quotes unavailable right now.",
+  "source": "Prices in {currency} via Yahoo Finance, delayed about 15 minutes.",
+  "sourceNoCurrency": "Prices via Yahoo Finance, delayed about 15 minutes."
+ },
+ "TradingViewWidget": {
+  "fullScreen": "Full screen",
+  "exitFullScreen": "Exit full screen",
+  "exitFullScreenHint": "Exit full screen (Esc)"
+ },
+ "Errors": {
+  "signUpFailed": "Sign up failed",
+  "signInFailed": "Sign in failed",
+  "signOutFailed": "Sign out failed",
+  "tooManyAttempts": "Too many attempts. Please wait a few minutes and try again.",
+  "socialSignInUnavailable": "{provider} sign in is not available right now.",
+  "resetLinkInvalid": "Reset link is invalid or expired.",
+  "nameLength": "Name must be 2 to 80 characters.",
+  "pickCountry": "Pick a country.",
+  "pickEachOption": "Pick one option in each group.",
+  "profileSaveFailed": "Couldn’t save your profile.",
+  "currentPasswordWrong": "That isn’t your current password.",
+  "passwordChangeFailed": "Current password is incorrect, or the new one is too short.",
+  "watchlistFull": "Your watchlist is full ({max} stocks). Remove one to add another.",
+  "listNotFound": "That list no longer exists.",
+  "listNameInvalid": "Give the list a name of up to 60 characters.",
+  "listLimit": "You can keep {max} lists. Delete one to make room.",
+  "listExists": "You already have a list called “{name}”.",
+  "symbolInvalid": "That is not a symbol we can look up.",
+  "listFull": "A list holds up to {max} symbols.",
+  "invalidCredentials": "Invalid email or password.",
+  "emailTaken": "An account with this email already exists. Sign in instead.",
+  "tryAgain": "Something went wrong. Please try again.",
+  "signupsClosed": "This server isn’t taking new accounts.",
+  "passwordRules": "Use at least 8 characters with an uppercase letter, a lowercase letter and a number.",
+  "alertLimit": "You can have up to {max} active alerts.",
+  "alertSymbol": "Alerts are available for US stocks and crypto.",
+  "alertPrice": "Enter a price above zero."
+ },
+ "NewsSources": {
+  "companyNews": "Company News",
+  "marketNews": "Market News"
+ },
+ "Emails": {
+  "common": {
+   "logoAlt": "RustyStock Logo",
+   "unsubscribe": "Unsubscribe",
+   "visitApp": "Visit RustyStock"
+  },
+  "welcome": {
+   "subject": "Welcome to RustyStock - your open-source stock market toolkit!",
+   "text": "Thanks for joining RustyStock.",
+   "title": "Welcome to RustyStock",
+   "heading": "Welcome aboard {name}",
+   "fallbackIntro": "Thanks for joining RustyStock. You now have the tools to follow the markets.",
+   "featuresLabel": "Here's what you can do right now:",
+   "featureWatchlist": "Set up your watchlist to follow your favorite stocks",
+   "featureSearch": "Search any stock with ⌘K and open it as a tab",
+   "featureDashboard": "Explore the dashboard for trends and the latest market news",
+   "closing": "We'll keep you informed with timely updates, insights, and alerts — so you can focus on making the right calls.",
+   "cta": "Go to Dashboard"
+  },
+  "resetPassword": {
+   "subject": "Reset your RustyStock password",
+   "heading": "Reset your password",
+   "greeting": "Hi {name},",
+   "greetingNoName": "Hi there,",
+   "body": "We received a request to reset your RustyStock password. Use the button below to choose a new one.",
+   "cta": "Reset password",
+   "ignore": "If you did not request this, you can safely ignore this email.",
+   "text": "Reset your password: {url}"
+  },
+  "stockAlert": {
+   "subjectAbove": "🔔 Price Alert: {symbol} is above {target}",
+   "subjectBelow": "🔔 Price Alert: {symbol} is below {target}",
+   "textAbove": "{symbol} is now {price}, above your target of {target}.",
+   "textBelow": "{symbol} is now {price}, below your target of {target}.",
+   "titleAbove": "Price Alert: {symbol} Hit Upper Target",
+   "titleBelow": "Price Alert: {symbol} Hit Lower Target",
+   "headingAbove": "📈 Price Above Reached",
+   "headingBelow": "📉 Price Below Hit",
+   "currentPrice": "Current Price",
+   "details": "Alert Details",
+   "targetPriceLabel": "Target Price:",
+   "triggerLabel": "Trigger:",
+   "triggerAbove": "Price exceeded your upper threshold of {target}",
+   "triggerBelow": "Price dropped below your lower threshold of {target}",
+   "calloutTitleAbove": "Price reached",
+   "calloutBodyAbove": "{symbol} has reached the price you set.",
+   "calloutTitleBelow": "Price Dropped",
+   "calloutBodyBelow": "{symbol} dropped below the price you set.",
+   "cta": "View Dashboard",
+   "footer": "You're receiving this because you set this alert in RustyStock.",
+   "subjectSmaAbove": "🔔 Price Alert: {symbol} crossed above its {period}-day average",
+   "subjectSmaBelow": "🔔 Price Alert: {symbol} crossed below its {period}-day average",
+   "textSmaAbove": "{symbol} is now {price}, above its {period}-day simple moving average of {target}.",
+   "textSmaBelow": "{symbol} is now {price}, below its {period}-day simple moving average of {target}.",
+   "titleSmaAbove": "Price Alert: {symbol} Crossed Above SMA {period}",
+   "titleSmaBelow": "Price Alert: {symbol} Crossed Below SMA {period}",
+   "triggerSmaAbove": "Price crossed above the {period}-day simple moving average ({target})",
+   "triggerSmaBelow": "Price crossed below the {period}-day simple moving average ({target})",
+   "smaLabel": "SMA {period}:"
+  },
+  "digest": {
+   "subject": "Weekly market summary, {date}",
+   "heading": "Weekly market news",
+   "fallback": "The stories of the week are below.",
+   "stories": "Stories",
+   "footer": "You're receiving this because the weekly summary is on in your RustyStock profile."
+  }
+ },
+ "Sidebar": {
+  "homeAria": "RustyStock dashboard",
+  "searchStocks": "Search stocks",
+  "overview": "Overview",
+  "watchlist": "Watchlist",
+  "watching": "Watching",
+  "watchingEmpty": "Star a stock to pin it here.",
+  "resources": {
+   "help": "Help",
+   "apiDocs": "API docs",
+   "about": "About",
+   "source": "Source code"
+  },
+  "signOut": "Sign out"
+ },
+ "TabBar": {
+  "pages": {
+   "overview": "Overview",
+   "watchlist": "Watchlist",
+   "profile": "Profile"
+  },
+  "openMenu": "Open menu",
+  "closeTab": "Close {label}",
+  "openStock": "Open a stock",
+  "openStockHint": "Open a stock (⌘K)"
+ },
+ "SearchCommand": {
+  "dialogTitle": "Command Palette",
+  "dialogDescription": "Search for a command to run...",
+  "placeholder": "Search by company or symbol",
+  "searching": "Searching",
+  "noMatch": "Nothing matches “{query}”",
+  "noStocks": "No stocks available",
+  "results": "Results",
+  "popular": "Popular",
+  "listPlaceholder": "Add a stock to “{list}”",
+  "addingTo": "Adding to <name>{list}</name>",
+  "addedToList": "{symbol} added to “{list}”",
+  "addFailed": "Couldn’t add the symbol",
+  "addTitle": "Add {symbol} to {list}",
+  "add": "Add",
+  "adding": "Adding"
+ },
+ "StockPage": {
+  "sentimentTitle": "Sentiment",
+  "sentimentSub": "Reddit, X.com, news and Polymarket",
+  "alphaiNewsTitle": "Scored news",
+  "alphaiNewsSub": "Recent stories rated 1 to 10 for relevance",
+  "chartTitle": "Chart",
+  "chartUnavailableSub": "Only on TradingView for this exchange",
+  "chartUnavailableTitle": "Chart not available here",
+  "chartUnavailableBody": "TradingView doesn’t license {exchange} charts for other sites. Financials, technicals and the profile below still work.",
+  "openOnTradingView": "Open chart on TradingView"
+ },
+ "StockSections": {
+  "factsTitle": "Company and SEC filings",
+  "sector": "Sector",
+  "industry": "Industry",
+  "index": "Index",
+  "allFilings": "All filings",
+  "annual": "Latest annual report",
+  "quarterly": "Latest quarterly report",
+  "fiscalYear": "Fiscal year ends",
+  "incorporated": "Incorporated in",
+  "industryCode": "Industry code (SIC)",
+  "cik": "SEC company number (CIK)",
+  "none": "Not listed",
+  "edgarDown": "EDGAR did not answer just now. All filings opens them on sec.gov.",
+  "moreTitle": "More in this sector"
+ },
+ "StockHeader": {
+  "quoteViaYahoo": "delayed quote via Yahoo Finance",
+  "quoteViaTradingView": "quote via TradingView",
+  "alertsHint": "Price alerts need a quote source we can check every 5 minutes",
+  "alertsScope": "Alerts: US stocks and crypto",
+  "setAlert": "Set alert",
+  "open": "Open",
+  "dayRange": "Day range",
+  "prevClose": "Prev close",
+  "marketCap": "Market cap",
+  "dividendYield": "Dividend yield",
+  "eps": "EPS, 12 months",
+  "pe": "P/E",
+  "nextEarnings": "Next earnings, est."
+ },
+ "StockChart": {
+  "title": "Chart",
+  "sub": "Live from TradingView · switch interval and style in the chart",
+  "indicatorsButton": "My indicators",
+  "keptNote": "Kept on every chart in this browser",
+  "timeframe": "Timeframe",
+  "indicators": {
+   "sma": "Moving average (SMA)",
+   "ema": "Exponential MA (EMA)",
+   "bollingerBands": "Bollinger Bands",
+   "vwap": "VWAP",
+   "rsi": "RSI",
+   "macd": "MACD",
+   "stochastic": "Stochastic",
+   "atr": "ATR"
+  }
+ },
+ "StockSentiment": {
+  "avgBuzz": "Avg. buzz",
+  "bullishAvg": "Bullish avg",
+  "coverage": "Coverage",
+  "coverageValue": "{count}/{total} sources",
+  "sourceAlignment": "Source alignment: <value>{alignment}</value>",
+  "alignment": {
+   "noSentimentMix": "No sentiment mix",
+   "singleSourceView": "Single-source view",
+   "bullishAlignment": "Bullish alignment",
+   "bearishAlignment": "Bearish alignment",
+   "tightAlignment": "Tight alignment",
+   "wideDivergence": "Wide divergence",
+   "mixed": "Mixed"
+  },
+  "metric": {
+   "mentions": "{value} mentions",
+   "trades": "{value} trades"
+  },
+  "newsSource": "News",
+  "buzz": "buzz",
+  "bullPct": "{pct}% bull",
+  "trend": {
+   "rising": "Rising",
+   "falling": "Falling",
+   "stable": "Stable"
+  },
+  "noTrend": "No trend"
+ },
+ "AlphaiNews": {
+  "relevanceValue": "{score}/10",
+  "relevanceHint": "AlphAI relevance score: {score} out of 10",
+  "sentiment": {
+   "positive": "Positive",
+   "neutral": "Neutral",
+   "negative": "Negative"
+  },
+  "outlets": "{count, plural, one {# outlet} other {# outlets}}",
+  "scoredBy": "News scored by <link>AlphAI</link>"
+ },
+ "WatchlistButton": {
+  "added": "{symbol} added to watchlist",
+  "removed": "{symbol} removed from watchlist",
+  "updateFailed": "Couldn’t update your watchlist",
+  "addLabel": "Add {symbol} to watchlist",
+  "removeLabel": "Remove {symbol} from watchlist",
+  "watch": "Watch",
+  "watching": "Watching"
+ },
+ "WatchlistPage": {
+  "title": "Your <accent>watchlist</accent>",
+  "symbolCount": "{count, plural, one {# symbol} other {# symbols}}",
+  "addSymbol": "Add symbol",
+  "symbolsTitle": "Symbols",
+  "newsTitle": "News",
+  "alertsTitle": "Alerts",
+  "alertsSubActive": "{count} active · checked every 5 minutes",
+  "listsTitle": "My lists",
+  "alertsSubOff": "Off on this server"
+ },
+ "WatchlistTableRow": {
+  "today": "Today",
+  "emptyTitle": "Nothing on your watchlist yet",
+  "emptyBody": "Search for a company and star it to track its price here and set alerts.",
+  "searchStocks": "Search stocks",
+  "setAlertLabel": "Set a price alert for {symbol}",
+  "alertsUnavailable": "Alerts are available for US stocks and crypto"
+ },
+ "AlertsPanel": {
+  "status": {
+   "triggered": "Triggered",
+   "paused": "Paused",
+   "expired": "Expired",
+   "watching": "Watching"
+  },
+  "removed": "Alert for {symbol} removed",
+  "removeFailed": "Couldn’t remove the alert",
+  "emptyTitle": "No alerts yet",
+  "emptyBody": "Use the bell on any row, or “Set alert” on a stock page. We email you when it fires.",
+  "above": "Above {price}",
+  "below": "Below {price}",
+  "until": "until {date}",
+  "removeTitle": "Remove alert",
+  "removeLabel": "Remove alert for {symbol}",
+  "aboveSma": "Above SMA {period} ({price})",
+  "belowSma": "Below SMA {period} ({price})",
+  "offTitle": "Price alerts are off",
+  "offBody": "This server refreshes quotes once an hour, which is too slow for alerts.",
+  "pausedNotice": "Alerts are off on this server, so these are paused.",
+  "noEmail": "This server sends no email, so alerts only show up here."
+ },
+ "CreateAlertModal": {
+  "risesAbove": "Rises above",
+  "fallsBelow": "Falls below",
+  "created": "Alert set: {symbol} {condition, select, ABOVE {above} other {below}} {price}",
+  "createFailed": "Couldn’t create the alert",
+  "kicker": "Price alert",
+  "description": "We email you when the price crosses your target. Checked every 5 minutes, expires after 90 days.",
+  "conditionLabel": "Condition",
+  "targetPrice": "Target price",
+  "priceUnavailable": "Current price unavailable",
+  "alreadyMet": "Already {condition, select, ABOVE {above} other {below}} this — it will fire on the next check",
+  "now": "Now {price}",
+  "nowWithDistance": "Now {price} · {distance}% away",
+  "setting": "Setting alert",
+  "setAlert": "Set alert",
+  "alertOn": "Alert on",
+  "typePrice": "Price",
+  "typeSma": "Moving average",
+  "smaPeriodLabel": "Period",
+  "smaOption": "SMA {period}",
+  "crossesAbove": "Crosses above",
+  "crossesBelow": "Crosses below",
+  "smaHint": "Simple moving average of daily closes. Fires when the price crosses it; checked every 5 minutes, expires after 90 days.",
+  "createdSma": "Alert set: {symbol} crosses {condition, select, ABOVE {above} other {below}} SMA {period} ({price})",
+  "smaNoHistory": "Not enough price history for SMA {period}",
+  "smaHistoryUnavailable": "Couldn’t load the price history. Try again in a moment."
+ },
+ "NewsList": {
+  "emptyTitle": "No recent news",
+  "emptyBody": "Nothing published in the last few days for these symbols."
+ },
+ "NamedLists": {
+  "starred": "Starred",
+  "addStock": "Add a stock",
+  "addStockTo": "Add a stock to {list}",
+  "newListName": "New list name",
+  "create": "Create",
+  "createTitle": "Create the list",
+  "createFailed": "Couldn’t create the list",
+  "delete": "Delete",
+  "deleteTitle": "Delete {list}",
+  "deleteConfirm": "Delete the list “{list}”? The stocks you starred are not affected.",
+  "deleteFailed": "Couldn’t delete the list",
+  "emptyTitle": "“{list}” is empty",
+  "emptyBody": "Use “Add a stock” above, or the list button on any row of your watchlist.",
+  "removeFrom": "Remove {symbol} from {list}",
+  "removedFrom": "{symbol} removed from “{list}”",
+  "removeFailed": "Couldn’t remove the symbol",
+  "menuTitle": "Add {symbol} to a list",
+  "menuLabel": "Add {symbol} to a named list",
+  "menuHeading": "Add to a list",
+  "menuEmpty": "No lists yet — start one below.",
+  "newListItem": "New list…",
+  "newListTitle": "New list",
+  "listName": "List name",
+  "addedTo": "{symbol} added to “{list}”",
+  "addFailed": "Couldn’t add the symbol",
+  "addToFailed": "Couldn’t add {symbol} to “{list}”",
+  "createdAndAdded": "Created “{list}” and added {symbol}",
+  "retryHint": "“{list}” was created — press the button again to retry adding {symbol}.",
+  "retryAdd": "Retry add",
+  "createAndAdd": "Create and add"
+ },
+ "Unsubscribe": {
+  "title": "Stop the weekly summary?",
+  "submit": "Unsubscribe",
+  "done": "Done. You won’t get the weekly summary any more."
+ }
+}

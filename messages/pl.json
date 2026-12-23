@@ -1,0 +1,639 @@
+{
+ "Common": {
+  "notAvailable": "b.d.",
+  "close": "Zamknij",
+  "cancel": "Anuluj",
+  "save": "Zapisz",
+  "loading": "Ładowanie…"
+ },
+ "Language": {
+  "label": "Język"
+ },
+ "Options": {
+  "investmentGoals": {
+   "growth": "Wzrost",
+   "income": "Dochód",
+   "balanced": "Zrównoważony",
+   "conservative": "Konserwatywny"
+  },
+  "riskTolerance": {
+   "low": "Niski",
+   "medium": "Średni",
+   "high": "Wysoki"
+  },
+  "industries": {
+   "technology": "Technologia",
+   "healthcare": "Opieka zdrowotna",
+   "finance": "Finanse",
+   "energy": "Energia",
+   "consumerGoods": "Towary konsumpcyjne"
+  }
+ },
+ "Password": {
+  "rules": {
+   "min8": "Co najmniej 8 znaków",
+   "upper": "Co najmniej 1 wielka litera",
+   "lower": "Co najmniej 1 mała litera",
+   "number": "Co najmniej 1 cyfra"
+  },
+  "required": "Hasło jest wymagane",
+  "minLength": "Hasło musi mieć co najmniej 8 znaków",
+  "pattern": "Hasło musi zawierać wielką literę, małą literę i cyfrę",
+  "met": "spełnione",
+  "notMet": "niespełnione",
+  "show": "Pokaż hasło",
+  "hide": "Ukryj hasło"
+ },
+ "Markets": {
+  "names": {
+   "us": "Stany Zjednoczone",
+   "in": "Indie",
+   "de": "Niemcy",
+   "ca": "Kanada",
+   "au": "Australia",
+   "sa": "Arabia Saudyjska",
+   "crypto": "Kryptowaluty",
+   "fx": "Forex",
+   "pl": "Polska"
+  },
+  "feed": {
+   "live": "Na żywo",
+   "delayed": "Opóźnione",
+   "endOfDay": "Na koniec dnia"
+  },
+  "groups": {
+   "financial": "Finanse",
+   "technology": "Technologia",
+   "consumer": "Konsumpcja",
+   "banks": "Banki",
+   "industry": "Przemysł",
+   "finance": "Finanse",
+   "energy": "Energia",
+   "growth": "Wzrost",
+   "resources": "Surowce",
+   "consumerHealth": "Konsumpcja i zdrowie",
+   "energyMaterials": "Energetyka i surowce",
+   "telecomConsumer": "Telekomunikacja i konsumpcja",
+   "majors": "Główne",
+   "more": "Więcej",
+   "commodityFX": "Waluty surowcowe",
+   "banksInsurance": "Banki i ubezpieczenia",
+   "energyIndustry": "Energetyka i przemysł",
+   "consumerTech": "Konsumpcja i technologie"
+  }
+ },
+ "WatchlistTable": {
+  "headers": {
+   "company": "Firma",
+   "price": "Cena",
+   "change": "Zmiana",
+   "marketCap": "Kapitalizacja rynkowa",
+   "action": "Działania"
+  }
+ },
+ "AuthFields": {
+  "email": "E-mail",
+  "emailRequired": "Adres e-mail jest obowiązkowy",
+  "emailInvalid": "Wpisz poprawny adres e-mail"
+ },
+ "PreferenceFields": {
+  "country": "Kraj",
+  "investmentGoal": "Cel inwestycyjny",
+  "riskTolerance": "Tolerancja ryzyka",
+  "preferredIndustry": "Preferowana branża"
+ },
+ "SignIn": {
+  "title": "Witaj z powrotem.",
+  "subtitle": "<b>Zaloguj się, żeby zobaczyć swoją listę obserwowanych, alerty i pełne strony spółek.</b> Konto jest darmowe.",
+  "passwordLabel": "Hasło",
+  "passwordPlaceholder": "Wpisz swoje hasło",
+  "forgotPassword": "Nie pamiętasz hasła?",
+  "submit": "Zaloguj się",
+  "submitting": "Logowanie…",
+  "noAccount": "Nie masz jeszcze konta?",
+  "createAccount": "Załóż konto",
+  "failed": "Nie udało się zalogować",
+  "invalidCredentials": "Nieprawidłowy adres e-mail lub hasło.",
+  "withAccount": "Z kontem",
+  "withAccountText": "Pełne strony spółek, lista obserwowanych na maksymalnie {stocks} spółek i do {lists} własnych list.",
+  "withoutAccount": "Bez konta",
+  "withoutAccountText": "Katalog spółek z S&P 500 i Nasdaq-100 z krótkim podglądem każdej z nich.",
+  "browseStocks": "Przeglądaj spółki z USA",
+  "subtitleStock": "<b>Zaloguj się, żeby otworzyć {symbol}.</b> Pełne strony spółek wymagają darmowego konta."
+ },
+ "SignUp": {
+  "title": "Załóż konto.",
+  "subtitle": "<b>Darmowe i open source.</b> Nie potrzebujesz karty.",
+  "accountSection": "Konto",
+  "fullNameLabel": "Imię i nazwisko",
+  "fullNamePlaceholder": "Twoje imię",
+  "fullNameRequired": "Imię i nazwisko są wymagane",
+  "passwordLabel": "Hasło",
+  "passwordPlaceholder": "Co najmniej 8 znaków",
+  "personalize": "Spersonalizuj",
+  "personalizeHint": "Służy do spersonalizowania e-maila powitalnego.",
+  "submit": "Załóż konto",
+  "submitting": "Tworzenie konta…",
+  "haveAccount": "Masz już konto?",
+  "signIn": "Zaloguj się",
+  "failed": "Rejestracja nie powiodła się",
+  "couldNotCreate": "Nie udało nam się utworzyć twojego konta."
+ },
+ "ForgotPassword": {
+  "title": "Nie pamiętasz hasła?",
+  "subtitle": "<b>Wpisz swój adres e-mail.</b> Wyślemy ci link do zresetowania hasła.",
+  "submit": "Wyślij link do resetowania",
+  "submitting": "Wysyłanie linku…",
+  "remembered": "Pamiętasz hasło?",
+  "signIn": "Zaloguj się",
+  "sent": "Jeśli istnieje konto z tym adresem e-mail, wysłaliśmy na nie link do resetowania hasła.",
+  "emailSubject": "Temat:",
+  "stepSend": "Podaj swój adres",
+  "stepOpen": "Otwórz e-mail",
+  "stepOpenText": "Użyj przycisku w wiadomości, żeby wybrać nowe hasło.",
+  "stepSignIn": "Zaloguj się ponownie",
+  "stepSignInText": "Zresetowanie hasła wylogowuje z konta wszystkie inne sesje.",
+  "logged": "Ten serwer nie wysyła e-maili. Osoba, która go prowadzi, znajdzie link do resetu w logach."
+ },
+ "ResetPassword": {
+  "title": "Wybierz nowe hasło.",
+  "subtitle": "<b>Wprowadź nowe hasło do swojego konta.</b> Zresetowanie hasła wylogowuje wszystkie inne sesje.",
+  "newPasswordLabel": "Nowe hasło",
+  "newPasswordPlaceholder": "Wprowadź nowe hasło",
+  "confirmPasswordLabel": "Potwierdź hasło",
+  "confirmPasswordPlaceholder": "Potwierdź nowe hasło",
+  "confirmRequired": "Potwierdź swoje nowe hasło",
+  "mismatch": "Hasła się nie zgadzają",
+  "submit": "Zresetuj hasło",
+  "submitting": "Resetowanie hasła…",
+  "needFreshLink": "Potrzebujesz nowego linku?",
+  "requestAnother": "Poproś o nowy link",
+  "invalidLink": "Link do resetowania jest nieprawidłowy lub wygasł.",
+  "updated": "Hasło zostało zaktualizowane. Możesz się teraz zalogować.",
+  "failed": "Nie udało się zresetować hasła",
+  "unableToReset": "Nie udało się zresetować hasła."
+ },
+ "SocialAuth": {
+  "signInFailed": "Nie udało się zalogować",
+  "connectionError": "Sprawdź połączenie i spróbuj jeszcze raz.",
+  "redirecting": "Przekierowywanie…",
+  "or": "lub",
+  "cancelled": "Logowanie zostało anulowane. Spróbuj ponownie lub użyj adresu e-mail.",
+  "emailTaken": "Ten adres e-mail ma już konto. Zaloguj się tak jak wcześniej.",
+  "didNotWork": "Nie udało się. Spróbuj ponownie lub użyj adresu e-mail."
+ },
+ "CountrySelect": {
+  "placeholder": "Wybierz kraj…",
+  "searchPlaceholder": "Szukaj kraju…",
+  "empty": "Nie znaleziono kraju.",
+  "required": "Wybierz {field}",
+  "hint": "Dzięki temu pokażemy ci dane rynkowe i wiadomości, które mogą cię zainteresować."
+ },
+ "ProfilePage": {
+  "metaTitle": "Profil",
+  "memberSince": "konto od: {date}",
+  "statWatching": "Obserwowane",
+  "statActiveAlerts": "Aktywne alerty",
+  "statPausedAlerts": "Wstrzymane alerty",
+  "detailsTitle": "Szczegóły",
+  "signInMethodsTitle": "Metody logowania",
+  "methodCredential": "Adres e-mail i hasło",
+  "connected": "Połączone",
+  "passwordTitle": "Hasło",
+  "passwordSub": "Zmiana hasła wyloguje cię na pozostałych urządzeniach",
+  "digestTitle": "E-mail",
+  "digestLabel": "Wysyłaj mi tygodniowe podsumowanie rynku",
+  "deleteTitle": "Usuń konto",
+  "deleteSub": "Trwale usuwa profil, listy i alerty",
+  "deleteLabel": "Wpisz swój adres e-mail, żeby potwierdzić",
+  "deleteMismatch": "To nie jest adres e-mail tego konta.",
+  "deleteSubmit": "Usuń moje konto",
+  "setPassword": "Ustaw hasło"
+ },
+ "ProfileForm": {
+  "nameLabel": "Imię",
+  "namePlaceholder": "Twoje imię",
+  "nameRequired": "Imię jest wymagane",
+  "nameMinLength": "Co najmniej 2 znaki",
+  "saveFailed": "Nie udało się zapisać",
+  "saved": "Profil zapisany",
+  "submit": "Zapisz zmiany",
+  "submitting": "Zapisywanie…",
+  "upToDate": "Wszystko zapisane"
+ },
+ "PasswordForm": {
+  "currentLabel": "Aktualne hasło",
+  "currentPlaceholder": "Twoje obecne hasło",
+  "currentRequired": "Wpisz swoje obecne hasło",
+  "newLabel": "Nowe hasło",
+  "newPlaceholder": "Co najmniej 8 znaków",
+  "notChanged": "Hasło nie zostało zmienione",
+  "changed": "Hasło zostało zmienione",
+  "otherDevicesSignedOut": "Pozostałe urządzenia zostały wylogowane.",
+  "submit": "Zmień hasło",
+  "submitting": "Zmienianie…"
+ },
+ "Dashboard": {
+  "title": "Rynki",
+  "pulseTitle": "Puls",
+  "pulseSubFinnhub": "Wspólne notowania z Finnhub",
+  "pulseSubYahoo": "Opóźnione notowania z serwisu Yahoo Finance",
+  "moversTitle": "Największe zmiany",
+  "leadersTitle": "Liderzy",
+  "stockHeatmapTitle": "Mapa cieplna indeksu S&P 500",
+  "cryptoHeatmapTitle": "Mapa cieplna kryptowalut",
+  "quotesTitle": "Notowania",
+  "sub": "{status, select, open {rynek otwarty} holiday {rynek zamknięty z powodu święta} regular {zwykłe godziny sesji} other {rynek zamknięty}} · {feed, select, live {dane na żywo} delayed {dane opóźnione} other {dane na koniec dnia}}",
+  "pulseSubTradingView": "{feed, select, live {Notowania na żywo z TradingView} delayed {Opóźnione notowania z TradingView} other {Notowania na koniec dnia z TradingView}}",
+  "pulseSubYahooLive": "Notowania z Yahoo Finance"
+ },
+ "MarketSwitcher": {
+  "label": "Rynki",
+  "open": "Teraz otwarty",
+  "closed": "Teraz zamknięty",
+  "holiday": "Zamknięty z powodu święta",
+  "regular": "Zwykłe godziny sesji"
+ },
+ "PulseTile": {
+  "vsPrevClose": "{change} vs poprz. zamknięcie",
+  "unavailable": "Notowanie niedostępne"
+ },
+ "DataFreshness": {
+  "live": "Na żywo · 15 s",
+  "asOf": "Stan na {time} · odświeżane co godzinę",
+  "delayed": "Opóźnione · odświeżane co godzinę"
+ },
+ "YahooQuotes": {
+  "changePercent": "Zmiana %",
+  "unavailable": "Notowania są obecnie niedostępne.",
+  "source": "Ceny w {currency} z Yahoo Finance, opóźnione o około 15 minut.",
+  "sourceNoCurrency": "Ceny z Yahoo Finance, opóźnione o około 15 minut."
+ },
+ "TradingViewWidget": {
+  "fullScreen": "Pełny ekran",
+  "exitFullScreen": "Wyjdź z trybu pełnoekranowego",
+  "exitFullScreenHint": "Wyjdź z trybu pełnoekranowego (Esc)"
+ },
+ "Errors": {
+  "signUpFailed": "Rejestracja nie powiodła się",
+  "signInFailed": "Nie udało się zalogować",
+  "signOutFailed": "Nie udało się wylogować",
+  "tooManyAttempts": "Za dużo prób. Poczekaj kilka minut i spróbuj jeszcze raz.",
+  "socialSignInUnavailable": "Logowanie przez: {provider} jest teraz niedostępne.",
+  "resetLinkInvalid": "Link do resetowania jest nieprawidłowy lub wygasł.",
+  "nameLength": "Imię musi mieć od 2 do 80 znaków.",
+  "pickCountry": "Wybierz kraj.",
+  "pickEachOption": "Wybierz jedną opcję z każdej grupy.",
+  "profileSaveFailed": "Nie udało się zapisać twojego profilu.",
+  "currentPasswordWrong": "Obecne hasło jest nieprawidłowe.",
+  "passwordChangeFailed": "Obecne hasło jest nieprawidłowe albo nowe jest za krótkie.",
+  "watchlistFull": "Twoja lista obserwowanych jest pełna (limit: {max}). Usuń jedną pozycję, żeby dodać kolejną.",
+  "listNotFound": "Ta lista już nie istnieje.",
+  "listNameInvalid": "Nadaj liście nazwę (maksymalnie 60 znaków).",
+  "listLimit": "Możesz mieć maksymalnie {max} list. Usuń jedną, żeby zrobić miejsce.",
+  "listExists": "Masz już listę o nazwie „{name}”.",
+  "symbolInvalid": "Nie możemy wyszukać takiego symbolu.",
+  "listFull": "Lista może zawierać maksymalnie {max} symboli.",
+  "invalidCredentials": "Nieprawidłowy adres e-mail lub hasło.",
+  "emailTaken": "Konto z tym adresem e-mail już istnieje. Zaloguj się.",
+  "tryAgain": "Coś poszło nie tak. Spróbuj ponownie.",
+  "signupsClosed": "Ten serwer nie przyjmuje nowych kont.",
+  "passwordRules": "Użyj co najmniej 8 znaków, w tym wielkiej litery, małej litery i cyfry.",
+  "alertLimit": "Możesz mieć najwyżej {max} aktywnych alertów.",
+  "alertSymbol": "Alerty są dostępne dla akcji z USA i kryptowalut.",
+  "alertPrice": "Podaj cenę większą od zera."
+ },
+ "NewsSources": {
+  "companyNews": "Aktualności firmy",
+  "marketNews": "Wiadomości rynkowe"
+ },
+ "Emails": {
+  "common": {
+   "logoAlt": "Logo RustyStock",
+   "unsubscribe": "Wypisz się",
+   "visitApp": "Odwiedź RustyStock"
+  },
+  "welcome": {
+   "subject": "Witaj w RustyStock – twoim zestawie narzędzi open source do obsługi rynku akcji!",
+   "text": "Dzięki za dołączenie do RustyStock.",
+   "title": "Witaj w RustyStock",
+   "heading": "Witaj na pokładzie, {name}",
+   "fallbackIntro": "Dzięki za dołączenie do RustyStock. Masz teraz narzędzia do śledzenia rynków.",
+   "featuresLabel": "Oto, co możesz zrobić już teraz:",
+   "featureWatchlist": "Skonfiguruj swoją listę obserwowanych, żeby śledzić ulubione akcje",
+   "featureSearch": "Wyszukaj dowolną akcję za pomocą ⌘K i otwórz ją w nowej karcie",
+   "featureDashboard": "Zajrzyj na pulpit, żeby zobaczyć trendy i najnowsze wiadomości z rynku",
+   "closing": "Będziemy informować cię o nowościach, spostrzeżeniach i alertach — a ty skup się na podejmowaniu dobrych decyzji.",
+   "cta": "Przejdź do pulpitu"
+  },
+  "resetPassword": {
+   "subject": "Zresetuj hasło do RustyStock",
+   "heading": "Zresetuj hasło",
+   "greeting": "Cześć, {name},",
+   "greetingNoName": "Cześć,",
+   "body": "Otrzymaliśmy prośbę o zresetowanie twojego hasła do RustyStock. Skorzystaj z przycisku poniżej, żeby wybrać nowe.",
+   "cta": "Zresetuj hasło",
+   "ignore": "Jeśli to nie ty prosisz o zmianę hasła, możesz zignorować tę wiadomość.",
+   "text": "Zresetuj hasło: {url}"
+  },
+  "stockAlert": {
+   "subjectAbove": "🔔 Alert cenowy: {symbol} powyżej {target}",
+   "subjectBelow": "🔔 Alert cenowy: {symbol} poniżej {target}",
+   "textAbove": "{symbol} kosztuje teraz {price}, powyżej twojego progu {target}.",
+   "textBelow": "{symbol} kosztuje teraz {price}, poniżej twojego progu {target}.",
+   "titleAbove": "Alert cenowy: {symbol} osiągnął górny próg",
+   "titleBelow": "Alert cenowy: {symbol} osiągnął dolny próg",
+   "headingAbove": "📈 Cena przekroczyła próg",
+   "headingBelow": "📉 Cena spadła poniżej progu",
+   "currentPrice": "Aktualna cena",
+   "details": "Szczegóły alertu",
+   "targetPriceLabel": "Cena docelowa:",
+   "triggerLabel": "Wyzwalacz:",
+   "triggerAbove": "Cena przekroczyła twój górny próg {target}",
+   "triggerBelow": "Cena spadła poniżej twojego dolnego progu {target}",
+   "calloutTitleAbove": "Cena osiągnięta",
+   "calloutBodyAbove": "{symbol} ma cenę, którą ustawiono w alercie.",
+   "calloutTitleBelow": "Cena spadła",
+   "calloutBodyBelow": "{symbol} ma cenę niższą niż ustawiona w alercie.",
+   "cta": "Zobacz pulpit",
+   "footer": "Dostajesz tę wiadomość, bo ten alert ustawiono w RustyStock.",
+   "subjectSmaAbove": "🔔 Alert cenowy: {symbol} przebił w górę średnią {period}-dniową",
+   "subjectSmaBelow": "🔔 Alert cenowy: {symbol} przebił w dół średnią {period}-dniową",
+   "textSmaAbove": "{symbol} kosztuje teraz {price}, powyżej {period}-dniowej prostej średniej kroczącej ({target}).",
+   "textSmaBelow": "{symbol} kosztuje teraz {price}, poniżej {period}-dniowej prostej średniej kroczącej ({target}).",
+   "titleSmaAbove": "Alert cenowy: {symbol} przebił w górę SMA {period}",
+   "titleSmaBelow": "Alert cenowy: {symbol} przebił w dół SMA {period}",
+   "triggerSmaAbove": "Cena przebiła w górę {period}-dniową prostą średnią kroczącą ({target})",
+   "triggerSmaBelow": "Cena przebiła w dół {period}-dniową prostą średnią kroczącą ({target})",
+   "smaLabel": "SMA {period}:"
+  },
+  "digest": {
+   "subject": "Tygodniowe podsumowanie rynku, {date}",
+   "heading": "Wiadomości rynkowe z tygodnia",
+   "fallback": "Poniżej wiadomości z tego tygodnia.",
+   "stories": "Wiadomości",
+   "footer": "Dostajesz tę wiadomość, bo w profilu RustyStock włączone jest tygodniowe podsumowanie."
+  }
+ },
+ "Sidebar": {
+  "homeAria": "RustyStock — strona główna",
+  "searchStocks": "Szukaj akcji",
+  "overview": "Przegląd",
+  "watchlist": "Lista obserwowanych",
+  "watching": "Obserwowane",
+  "watchingEmpty": "Oznacz akcję gwiazdką, żeby ją tu przypiąć.",
+  "resources": {
+   "help": "Pomoc",
+   "apiDocs": "Dokumentacja API",
+   "about": "O nas",
+   "source": "Kod źródłowy"
+  },
+  "signOut": "Wyloguj się"
+ },
+ "TabBar": {
+  "pages": {
+   "overview": "Przegląd",
+   "watchlist": "Obserwowane",
+   "profile": "Profil"
+  },
+  "openMenu": "Otwórz menu",
+  "closeTab": "Zamknij {label}",
+  "openStock": "Otwórz akcję",
+  "openStockHint": "Otwórz akcję (⌘K)"
+ },
+ "SearchCommand": {
+  "dialogTitle": "Szukaj akcji",
+  "dialogDescription": "Szukaj po nazwie firmy lub symbolu",
+  "placeholder": "Szukaj po nazwie firmy lub symbolu",
+  "searching": "Szukanie…",
+  "noMatch": "Brak wyników dla „{query}”",
+  "noStocks": "Brak dostępnych akcji",
+  "results": "Wyniki",
+  "popular": "Popularne",
+  "listPlaceholder": "Dodaj akcję do listy „{list}”",
+  "addingTo": "Dodawanie do listy <name>{list}</name>",
+  "addedToList": "Dodano {symbol} do listy „{list}”",
+  "addFailed": "Nie udało się dodać symbolu",
+  "addTitle": "Dodaj {symbol} do listy {list}",
+  "add": "Dodaj",
+  "adding": "Dodawanie"
+ },
+ "StockPage": {
+  "sentimentTitle": "Nastrój",
+  "sentimentSub": "Reddit, X.com, wiadomości i Polymarket",
+  "alphaiNewsTitle": "Ocenione wiadomości",
+  "alphaiNewsSub": "Najnowsze tematy z oceną istotności od 1 do 10",
+  "chartTitle": "Wykres",
+  "chartUnavailableSub": "Dla tej giełdy tylko w TradingView",
+  "chartUnavailableTitle": "Wykres tu niedostępny",
+  "chartUnavailableBody": "TradingView nie udostępnia innym stronom wykresów z giełdy {exchange}. Dane finansowe, analiza techniczna i profil poniżej nadal działają.",
+  "openOnTradingView": "Otwórz wykres w TradingView"
+ },
+ "StockSections": {
+  "factsTitle": "Spółka i raporty SEC",
+  "sector": "Sektor",
+  "industry": "Branża",
+  "index": "Indeks",
+  "allFilings": "Wszystkie raporty",
+  "annual": "Ostatni raport roczny",
+  "quarterly": "Ostatni raport kwartalny",
+  "fiscalYear": "Koniec roku obrotowego",
+  "incorporated": "Miejsce rejestracji",
+  "industryCode": "Kod branży (SIC)",
+  "cik": "Numer spółki w SEC (CIK)",
+  "none": "Brak danych",
+  "edgarDown": "EDGAR chwilowo nie odpowiada. Przycisk „Wszystkie raporty” otworzy je na sec.gov.",
+  "moreTitle": "Więcej z tego sektora"
+ },
+ "StockHeader": {
+  "quoteViaYahoo": "opóźnione notowania z serwisu Yahoo Finance",
+  "quoteViaTradingView": "notowania z TradingView",
+  "alertsHint": "Alerty cenowe wymagają źródła notowań, które możemy sprawdzać co 5 minut",
+  "alertsScope": "Alerty: akcje z USA i kryptowaluty",
+  "setAlert": "Ustaw alert",
+  "open": "Otwarcie",
+  "dayRange": "Zakres dnia",
+  "prevClose": "Poprz. zamknięcie",
+  "marketCap": "Kapitalizacja rynkowa",
+  "dividendYield": "Stopa dywidendy",
+  "eps": "Zysk na akcję, 12 mies.",
+  "pe": "C/Z",
+  "nextEarnings": "Następne wyniki, szac."
+ },
+ "StockChart": {
+  "title": "Wykres",
+  "sub": "Na żywo z TradingView · zmień przedział czasowy i styl wykresu",
+  "indicatorsButton": "Moje wskaźniki",
+  "keptNote": "Zapamiętane dla każdego wykresu w tej przeglądarce",
+  "timeframe": "Zakres czasu",
+  "indicators": {
+   "sma": "Średnia krocząca (SMA)",
+   "ema": "Średnia krocząca wykładnicza (EMA)",
+   "bollingerBands": "Wstęgi Bollingera",
+   "vwap": "VWAP",
+   "rsi": "RSI",
+   "macd": "MACD",
+   "stochastic": "Oscylator stochastyczny",
+   "atr": "ATR"
+  }
+ },
+ "StockSentiment": {
+  "avgBuzz": "Śr. szum",
+  "bullishAvg": "Śr. optymizm",
+  "coverage": "Pokrycie",
+  "coverageValue": "{count}/{total} źródeł",
+  "sourceAlignment": "Zgodność źródeł: <value>{alignment}</value>",
+  "alignment": {
+   "noSentimentMix": "Brak danych o nastrojach",
+   "singleSourceView": "Widok z jednego źródła",
+   "bullishAlignment": "Zgodnie optymistyczne",
+   "bearishAlignment": "Zgodnie pesymistyczne",
+   "tightAlignment": "Wysoka zgodność",
+   "wideDivergence": "Duża rozbieżność",
+   "mixed": "Mieszane"
+  },
+  "newsSource": "Wiadomości",
+  "buzz": "szum",
+  "bullPct": "{pct}% optymizmu",
+  "trend": {
+   "rising": "Wzrost",
+   "falling": "Spadek",
+   "stable": "Stabilny"
+  },
+  "noTrend": "Brak trendu",
+  "metric": {
+   "mentions": "{value} {count, plural, one {wzmianka} few {wzmianki} many {wzmianek} other {wzmianki}}",
+   "trades": "{value} {count, plural, one {transakcja} few {transakcje} many {transakcji} other {transakcji}}"
+  }
+ },
+ "AlphaiNews": {
+  "relevanceValue": "{score}/10",
+  "relevanceHint": "Ocena istotności AlphAI: {score} na 10",
+  "sentiment": {
+   "positive": "Pozytywnie",
+   "neutral": "Neutralnie",
+   "negative": "Negatywnie"
+  },
+  "outlets": "{count, plural, one {# serwis} few {# serwisy} many {# serwisów} other {# serwisu}}",
+  "scoredBy": "Wiadomości ocenia <link>AlphAI</link>"
+ },
+ "WatchlistButton": {
+  "added": "Dodano {symbol} do listy obserwowanych",
+  "removed": "Usunięto {symbol} z listy obserwowanych",
+  "updateFailed": "Nie udało się zaktualizować twojej listy obserwowanych",
+  "addLabel": "Dodaj {symbol} do listy obserwowanych",
+  "removeLabel": "Usuń {symbol} z listy obserwowanych",
+  "watch": "Obserwuj",
+  "watching": "Obserwujesz"
+ },
+ "WatchlistPage": {
+  "title": "Lista <accent>obserwowanych</accent>",
+  "addSymbol": "Dodaj symbol",
+  "symbolsTitle": "Symbole",
+  "newsTitle": "Aktualności",
+  "alertsTitle": "Alerty",
+  "alertsSubActive": "Aktywne: {count} · sprawdzane co 5 minut",
+  "symbolCount": "{count, plural, one {# symbol} few {# symbole} many {# symboli} other {# symbolu}}",
+  "listsTitle": "Moje listy",
+  "alertsSubOff": "Wyłączone na tym serwerze"
+ },
+ "WatchlistTableRow": {
+  "today": "Dzisiaj",
+  "emptyTitle": "Twoja lista obserwowanych jest pusta",
+  "emptyBody": "Wyszukaj firmę i oznacz ją gwiazdką, żeby śledzić jej kurs tutaj i ustawić alerty.",
+  "searchStocks": "Szukaj akcji",
+  "setAlertLabel": "Ustaw alert cenowy: {symbol}",
+  "alertsUnavailable": "Alerty są dostępne dla akcji z USA i kryptowalut"
+ },
+ "AlertsPanel": {
+  "status": {
+   "triggered": "Uruchomiony",
+   "paused": "Wstrzymany",
+   "expired": "Wygasł",
+   "watching": "Aktywny"
+  },
+  "removed": "Usunięto alert: {symbol}",
+  "removeFailed": "Nie udało się usunąć alertu",
+  "emptyTitle": "Nie masz jeszcze alertów",
+  "emptyBody": "Kliknij dzwonek w dowolnym wierszu albo „Ustaw alert” na stronie akcji. Wyślemy ci e-mail, gdy alert się uruchomi.",
+  "above": "Powyżej {price}",
+  "below": "Poniżej {price}",
+  "until": "do {date}",
+  "removeTitle": "Usuń alert",
+  "removeLabel": "Usuń alert: {symbol}",
+  "aboveSma": "Powyżej SMA {period} ({price})",
+  "belowSma": "Poniżej SMA {period} ({price})",
+  "offTitle": "Alerty cenowe są wyłączone",
+  "offBody": "Ten serwer odświeża notowania raz na godzinę, a to za rzadko na alerty.",
+  "pausedNotice": "Alerty są wyłączone na tym serwerze, więc te są wstrzymane.",
+  "noEmail": "Ten serwer nie wysyła e-maili, więc alerty widać tylko tutaj."
+ },
+ "CreateAlertModal": {
+  "risesAbove": "Wzrośnie powyżej",
+  "fallsBelow": "Spadnie poniżej",
+  "createFailed": "Nie udało się utworzyć alertu",
+  "kicker": "Alert cenowy",
+  "description": "Wyślemy ci e-mail, gdy cena osiągnie twój poziom docelowy. Sprawdzamy co 5 minut, a alert wygasa po 90 dniach.",
+  "conditionLabel": "Warunek",
+  "targetPrice": "Cena docelowa",
+  "priceUnavailable": "Aktualna cena niedostępna",
+  "now": "Teraz {price}",
+  "nowWithDistance": "Teraz {price} · {distance}% różnicy",
+  "setting": "Ustawianie alertu…",
+  "setAlert": "Ustaw alert",
+  "created": "Ustawiono alert: {symbol} {condition, select, ABOVE {powyżej} other {poniżej}} {price}",
+  "alreadyMet": "Cena jest już {condition, select, ABOVE {powyżej} other {poniżej}} tego poziomu — alert uruchomi się przy następnym sprawdzeniu",
+  "alertOn": "Alert dla",
+  "typePrice": "Ceny",
+  "typeSma": "Średniej kroczącej",
+  "smaPeriodLabel": "Okres",
+  "smaOption": "SMA {period}",
+  "crossesAbove": "Przebije w górę",
+  "crossesBelow": "Przebije w dół",
+  "smaHint": "Prosta średnia krocząca z dziennych cen zamknięcia. Alert uruchamia się, gdy cena ją przetnie; sprawdzamy co 5 minut, wygasa po 90 dniach.",
+  "createdSma": "Alert ustawiony: {symbol} przebije {condition, select, ABOVE {w górę} other {w dół}} SMA {period} ({price})",
+  "smaNoHistory": "Za mało historii cen dla SMA {period}",
+  "smaHistoryUnavailable": "Nie udało się pobrać historii cen. Spróbuj ponownie za chwilę."
+ },
+ "NewsList": {
+  "emptyTitle": "Brak najnowszych wiadomości",
+  "emptyBody": "W ostatnich dniach nie było wiadomości o tych symbolach."
+ },
+ "NamedLists": {
+  "starred": "Oznaczone gwiazdką",
+  "addStock": "Dodaj akcję",
+  "addStockTo": "Dodaj akcję do listy {list}",
+  "newListName": "Nazwa nowej listy",
+  "create": "Utwórz",
+  "createTitle": "Utwórz listę",
+  "createFailed": "Nie udało się utworzyć listy",
+  "delete": "Usuń",
+  "deleteTitle": "Usuń listę {list}",
+  "deleteConfirm": "Usunąć listę „{list}”? Akcje oznaczone gwiazdką pozostaną bez zmian.",
+  "deleteFailed": "Nie udało się usunąć listy",
+  "emptyTitle": "Lista „{list}” jest pusta",
+  "emptyBody": "Użyj przycisku „Dodaj akcję” powyżej albo przycisku listy w dowolnym wierszu listy obserwowanych.",
+  "removeFrom": "Usuń {symbol} z listy {list}",
+  "removedFrom": "Usunięto {symbol} z listy „{list}”",
+  "removeFailed": "Nie udało się usunąć symbolu",
+  "menuTitle": "Dodaj {symbol} do listy",
+  "menuLabel": "Dodaj {symbol} do nazwanej listy",
+  "menuHeading": "Dodaj do listy",
+  "menuEmpty": "Nie masz jeszcze list — utwórz pierwszą poniżej.",
+  "newListItem": "Nowa lista…",
+  "newListTitle": "Nowa lista",
+  "listName": "Nazwa listy",
+  "addedTo": "Dodano {symbol} do listy „{list}”",
+  "addFailed": "Nie udało się dodać symbolu",
+  "addToFailed": "Nie udało się dodać {symbol} do listy „{list}”",
+  "createdAndAdded": "Utworzono listę „{list}” i dodano {symbol}",
+  "retryHint": "Lista „{list}” została utworzona — kliknij przycisk jeszcze raz, żeby ponowić dodanie {symbol}.",
+  "retryAdd": "Ponów dodanie",
+  "createAndAdd": "Utwórz i dodaj"
+ },
+ "Unsubscribe": {
+  "title": "Wyłączyć tygodniowe podsumowanie?",
+  "submit": "Wypisz mnie",
+  "done": "Gotowe. Nie będziesz już dostawać tygodniowego podsumowania."
+ }
+}

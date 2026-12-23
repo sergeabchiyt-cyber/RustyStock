@@ -1,0 +1,880 @@
+[
+ {
+  "id": "us",
+  "name": "United States",
+  "short": "US",
+  "timeZone": "America/New_York",
+  "hours": {
+   "open": 570,
+   "close": 960
+  },
+  "feed": "Live",
+  "pulse": [
+   {
+    "symbol": "AMEX:SPY",
+    "label": "S&P 500",
+    "finnhub": "SPY"
+   },
+   {
+    "symbol": "NASDAQ:QQQ",
+    "label": "Nasdaq 100",
+    "finnhub": "QQQ"
+   },
+   {
+    "symbol": "AMEX:DIA",
+    "label": "Dow 30",
+    "finnhub": "DIA"
+   },
+   {
+    "symbol": "AMEX:IWM",
+    "label": "Russell 2000",
+    "finnhub": "IWM"
+   }
+  ],
+  "groups": [
+   {
+    "title": "Financial",
+    "symbols": [
+     [
+      "NYSE:JPM",
+      "JPMorgan Chase"
+     ],
+     [
+      "NYSE:BAC",
+      "Bank of America"
+     ],
+     [
+      "NYSE:WFC",
+      "Wells Fargo"
+     ],
+     [
+      "NYSE:GS",
+      "Goldman Sachs"
+     ],
+     [
+      "NYSE:MA",
+      "Mastercard"
+     ],
+     [
+      "NYSE:V",
+      "Visa"
+     ]
+    ]
+   },
+   {
+    "title": "Technology",
+    "symbols": [
+     [
+      "NASDAQ:AAPL",
+      "Apple"
+     ],
+     [
+      "NASDAQ:MSFT",
+      "Microsoft"
+     ],
+     [
+      "NASDAQ:NVDA",
+      "NVIDIA"
+     ],
+     [
+      "NASDAQ:GOOGL",
+      "Alphabet"
+     ],
+     [
+      "NASDAQ:META",
+      "Meta"
+     ],
+     [
+      "NASDAQ:AMD",
+      "AMD"
+     ]
+    ]
+   },
+   {
+    "title": "Consumer",
+    "symbols": [
+     [
+      "NASDAQ:AMZN",
+      "Amazon"
+     ],
+     [
+      "NASDAQ:TSLA",
+      "Tesla"
+     ],
+     [
+      "NASDAQ:WMT",
+      "Walmart"
+     ],
+     [
+      "NASDAQ:COST",
+      "Costco"
+     ],
+     [
+      "NYSE:KO",
+      "Coca-Cola"
+     ],
+     [
+      "NASDAQ:NFLX",
+      "Netflix"
+     ]
+    ]
+   }
+  ],
+  "heatmap": "stocks",
+  "news": "stock"
+ },
+ {
+  "id": "in",
+  "name": "India",
+  "short": "IN",
+  "timeZone": "Asia/Kolkata",
+  "hours": {
+   "open": 555,
+   "close": 930
+  },
+  "feed": "End of day",
+  "pulse": [
+   {
+    "symbol": "BSE:SENSEX",
+    "label": "Sensex"
+   },
+   {
+    "symbol": "BSE:RELIANCE",
+    "label": "Reliance"
+   },
+   {
+    "symbol": "BSE:TCS",
+    "label": "TCS"
+   },
+   {
+    "symbol": "BSE:HDFCBANK",
+    "label": "HDFC Bank"
+   }
+  ],
+  "groups": [
+   {
+    "title": "Banks",
+    "symbols": [
+     [
+      "BSE:HDFCBANK",
+      "HDFC Bank"
+     ],
+     [
+      "BSE:ICICIBANK",
+      "ICICI Bank"
+     ],
+     [
+      "BSE:SBIN",
+      "State Bank of India"
+     ],
+     [
+      "BSE:KOTAKBANK",
+      "Kotak Mahindra"
+     ],
+     [
+      "BSE:AXISBANK",
+      "Axis Bank"
+     ]
+    ]
+   },
+   {
+    "title": "Technology",
+    "symbols": [
+     [
+      "BSE:TCS",
+      "TCS"
+     ],
+     [
+      "BSE:INFY",
+      "Infosys"
+     ],
+     [
+      "BSE:WIPRO",
+      "Wipro"
+     ],
+     [
+      "BSE:HCLTECH",
+      "HCLTech"
+     ],
+     [
+      "BSE:TECHM",
+      "Tech Mahindra"
+     ]
+    ]
+   },
+   {
+    "title": "Industry",
+    "symbols": [
+     [
+      "BSE:RELIANCE",
+      "Reliance"
+     ],
+     [
+      "BSE:LT",
+      "Larsen & Toubro"
+     ],
+     [
+      "BSE:ONGC",
+      "ONGC"
+     ],
+     [
+      "BSE:NTPC",
+      "NTPC"
+     ],
+     [
+      "BSE:TATASTEEL",
+      "Tata Steel"
+     ]
+    ]
+   }
+  ],
+  "news": "stock"
+ },
+ {
+  "id": "de",
+  "name": "Germany",
+  "short": "DE",
+  "timeZone": "Europe/Berlin",
+  "hours": {
+   "open": 540,
+   "close": 1050
+  },
+  "feed": "End of day",
+  "pulse": [
+   {
+    "symbol": "XETR:SAP",
+    "label": "SAP"
+   },
+   {
+    "symbol": "XETR:SIE",
+    "label": "Siemens"
+   },
+   {
+    "symbol": "XETR:ALV",
+    "label": "Allianz"
+   },
+   {
+    "symbol": "XETR:DTE",
+    "label": "Deutsche Telekom"
+   }
+  ],
+  "groups": [
+   {
+    "title": "Industry",
+    "symbols": [
+     [
+      "XETR:SIE",
+      "Siemens"
+     ],
+     [
+      "XETR:BAS",
+      "BASF"
+     ],
+     [
+      "XETR:BMW",
+      "BMW"
+     ],
+     [
+      "XETR:MBG",
+      "Mercedes-Benz"
+     ],
+     [
+      "XETR:VOW3",
+      "Volkswagen"
+     ]
+    ]
+   },
+   {
+    "title": "Finance",
+    "symbols": [
+     [
+      "XETR:ALV",
+      "Allianz"
+     ],
+     [
+      "XETR:MUV2",
+      "Munich Re"
+     ],
+     [
+      "XETR:DBK",
+      "Deutsche Bank"
+     ],
+     [
+      "XETR:CBK",
+      "Commerzbank"
+     ]
+    ]
+   },
+   {
+    "title": "Technology",
+    "symbols": [
+     [
+      "XETR:SAP",
+      "SAP"
+     ],
+     [
+      "XETR:IFX",
+      "Infineon"
+     ],
+     [
+      "XETR:DTE",
+      "Deutsche Telekom"
+     ],
+     [
+      "XETR:ADS",
+      "Adidas"
+     ]
+    ]
+   }
+  ],
+  "news": "stock"
+ },
+ {
+  "id": "ca",
+  "name": "Canada",
+  "short": "CA",
+  "timeZone": "America/Toronto",
+  "hours": {
+   "open": 570,
+   "close": 960
+  },
+  "feed": "Delayed",
+  "pulse": [
+   {
+    "symbol": "TSX:RY",
+    "label": "Royal Bank"
+   },
+   {
+    "symbol": "TSX:SHOP",
+    "label": "Shopify"
+   },
+   {
+    "symbol": "TSX:ENB",
+    "label": "Enbridge"
+   },
+   {
+    "symbol": "TSX:TD",
+    "label": "TD Bank"
+   }
+  ],
+  "groups": [
+   {
+    "title": "Banks",
+    "symbols": [
+     [
+      "TSX:RY",
+      "Royal Bank"
+     ],
+     [
+      "TSX:TD",
+      "TD Bank"
+     ],
+     [
+      "TSX:BNS",
+      "Scotiabank"
+     ],
+     [
+      "TSX:BMO",
+      "Bank of Montreal"
+     ]
+    ]
+   },
+   {
+    "title": "Energy",
+    "symbols": [
+     [
+      "TSX:ENB",
+      "Enbridge"
+     ],
+     [
+      "TSX:CNQ",
+      "Canadian Natural"
+     ],
+     [
+      "TSX:SU",
+      "Suncor"
+     ]
+    ]
+   },
+   {
+    "title": "Growth",
+    "symbols": [
+     [
+      "TSX:SHOP",
+      "Shopify"
+     ],
+     [
+      "TSX:CNR",
+      "CN Rail"
+     ],
+     [
+      "TSX:CP",
+      "CPKC"
+     ]
+    ]
+   }
+  ],
+  "news": "stock"
+ },
+ {
+  "id": "au",
+  "name": "Australia",
+  "short": "AU",
+  "timeZone": "Australia/Sydney",
+  "hours": {
+   "open": 600,
+   "close": 960
+  },
+  "feed": "Delayed",
+  "pulse": [
+   {
+    "symbol": "ASX:CBA",
+    "label": "CommBank"
+   },
+   {
+    "symbol": "ASX:BHP",
+    "label": "BHP"
+   },
+   {
+    "symbol": "ASX:CSL",
+    "label": "CSL"
+   },
+   {
+    "symbol": "ASX:NAB",
+    "label": "NAB"
+   }
+  ],
+  "groups": [
+   {
+    "title": "Banks",
+    "symbols": [
+     [
+      "ASX:CBA",
+      "CommBank"
+     ],
+     [
+      "ASX:NAB",
+      "NAB"
+     ],
+     [
+      "ASX:WBC",
+      "Westpac"
+     ],
+     [
+      "ASX:ANZ",
+      "ANZ"
+     ],
+     [
+      "ASX:MQG",
+      "Macquarie"
+     ]
+    ]
+   },
+   {
+    "title": "Resources",
+    "symbols": [
+     [
+      "ASX:BHP",
+      "BHP"
+     ],
+     [
+      "ASX:FMG",
+      "Fortescue"
+     ],
+     [
+      "ASX:RIO",
+      "Rio Tinto"
+     ]
+    ]
+   },
+   {
+    "title": "Consumer & health",
+    "symbols": [
+     [
+      "ASX:CSL",
+      "CSL"
+     ],
+     [
+      "ASX:WES",
+      "Wesfarmers"
+     ],
+     [
+      "ASX:WOW",
+      "Woolworths"
+     ]
+    ]
+   }
+  ],
+  "news": "stock"
+ },
+ {
+  "id": "sa",
+  "name": "Saudi Arabia",
+  "short": "SA",
+  "timeZone": "Asia/Riyadh",
+  "hours": {
+   "open": 600,
+   "close": 900
+  },
+  "tradingDays": [
+   0,
+   1,
+   2,
+   3,
+   4
+  ],
+  "feed": "Delayed",
+  "yahoo": true,
+  "pulse": [
+   {
+    "symbol": "TADAWUL:TASI",
+    "label": "TASI"
+   },
+   {
+    "symbol": "TADAWUL:2222",
+    "label": "Aramco"
+   },
+   {
+    "symbol": "TADAWUL:1120",
+    "label": "Al Rajhi"
+   },
+   {
+    "symbol": "TADAWUL:7010",
+    "label": "STC"
+   }
+  ],
+  "groups": [
+   {
+    "title": "Banks",
+    "symbols": [
+     [
+      "TADAWUL:1120",
+      "Al Rajhi Bank"
+     ],
+     [
+      "TADAWUL:1180",
+      "Saudi National Bank"
+     ],
+     [
+      "TADAWUL:1150",
+      "Alinma Bank"
+     ],
+     [
+      "TADAWUL:1010",
+      "Riyad Bank"
+     ],
+     [
+      "TADAWUL:1060",
+      "SAB"
+     ]
+    ]
+   },
+   {
+    "title": "Energy & materials",
+    "symbols": [
+     [
+      "TADAWUL:2222",
+      "Saudi Aramco"
+     ],
+     [
+      "TADAWUL:2010",
+      "SABIC"
+     ],
+     [
+      "TADAWUL:2082",
+      "ACWA Power"
+     ],
+     [
+      "TADAWUL:1111",
+      "Tadawul Group"
+     ]
+    ]
+   },
+   {
+    "title": "Telecom & consumer",
+    "symbols": [
+     [
+      "TADAWUL:7010",
+      "STC Group"
+     ],
+     [
+      "TADAWUL:7020",
+      "Mobily"
+     ],
+     [
+      "TADAWUL:7030",
+      "Zain KSA"
+     ],
+     [
+      "TADAWUL:2280",
+      "Almarai"
+     ],
+     [
+      "TADAWUL:4300",
+      "Dar Alarkan"
+     ]
+    ]
+   }
+  ],
+  "news": "stock"
+ },
+ {
+  "id": "pl",
+  "name": "Poland",
+  "short": "PL",
+  "timeZone": "Europe/Warsaw",
+  "hours": {
+   "open": 540,
+   "close": 1020
+  },
+  "feed": "Delayed",
+  "yahoo": true,
+  "pulse": [
+   {
+    "symbol": "GPW:WIG20",
+    "label": "WIG20"
+   },
+   {
+    "symbol": "GPW:WIG",
+    "label": "WIG"
+   },
+   {
+    "symbol": "GPW:MWIG40",
+    "label": "mWIG40"
+   },
+   {
+    "symbol": "GPW:SWIG80",
+    "label": "sWIG80"
+   }
+  ],
+  "groups": [
+   {
+    "title": "Banks & insurance",
+    "symbols": [
+     [
+      "GPW:PKO",
+      "PKO Bank Polski"
+     ],
+     [
+      "GPW:PEO",
+      "Bank Pekao"
+     ],
+     [
+      "GPW:PZU",
+      "PZU"
+     ],
+     [
+      "GPW:MBK",
+      "mBank"
+     ],
+     [
+      "GPW:ALR",
+      "Alior Bank"
+     ]
+    ]
+   },
+   {
+    "title": "Energy & industry",
+    "symbols": [
+     [
+      "GPW:PKN",
+      "Orlen"
+     ],
+     [
+      "GPW:KGH",
+      "KGHM"
+     ],
+     [
+      "GPW:PGE",
+      "PGE"
+     ],
+     [
+      "GPW:TPE",
+      "Tauron"
+     ],
+     [
+      "GPW:BDX",
+      "Budimex"
+     ]
+    ]
+   },
+   {
+    "title": "Consumer & tech",
+    "symbols": [
+     [
+      "GPW:DNP",
+      "Dino Polska"
+     ],
+     [
+      "GPW:LPP",
+      "LPP"
+     ],
+     [
+      "GPW:ALE",
+      "Allegro"
+     ],
+     [
+      "GPW:CDR",
+      "CD Projekt"
+     ],
+     [
+      "GPW:ZAB",
+      "Żabka"
+     ]
+    ]
+   }
+  ],
+  "news": "stock"
+ },
+ {
+  "id": "crypto",
+  "name": "Crypto",
+  "short": "Crypto",
+  "timeZone": "UTC",
+  "hours": "24/7",
+  "feed": "Live",
+  "pulse": [
+   {
+    "symbol": "BINANCE:BTCUSDT",
+    "label": "Bitcoin",
+    "finnhub": "BINANCE:BTCUSDT"
+   },
+   {
+    "symbol": "BINANCE:ETHUSDT",
+    "label": "Ethereum",
+    "finnhub": "BINANCE:ETHUSDT"
+   },
+   {
+    "symbol": "BINANCE:SOLUSDT",
+    "label": "Solana",
+    "finnhub": "BINANCE:SOLUSDT"
+   },
+   {
+    "symbol": "BINANCE:BNBUSDT",
+    "label": "BNB",
+    "finnhub": "BINANCE:BNBUSDT"
+   }
+  ],
+  "groups": [
+   {
+    "title": "Majors",
+    "symbols": [
+     [
+      "BINANCE:BTCUSDT",
+      "Bitcoin"
+     ],
+     [
+      "BINANCE:ETHUSDT",
+      "Ethereum"
+     ],
+     [
+      "BINANCE:SOLUSDT",
+      "Solana"
+     ],
+     [
+      "BINANCE:BNBUSDT",
+      "BNB"
+     ],
+     [
+      "BINANCE:XRPUSDT",
+      "XRP"
+     ]
+    ]
+   },
+   {
+    "title": "More",
+    "symbols": [
+     [
+      "BINANCE:ADAUSDT",
+      "Cardano"
+     ],
+     [
+      "BINANCE:DOGEUSDT",
+      "Dogecoin"
+     ],
+     [
+      "BINANCE:AVAXUSDT",
+      "Avalanche"
+     ],
+     [
+      "BINANCE:LINKUSDT",
+      "Chainlink"
+     ],
+     [
+      "BINANCE:DOTUSDT",
+      "Polkadot"
+     ]
+    ]
+   }
+  ],
+  "heatmap": "crypto",
+  "news": "crypto"
+ },
+ {
+  "id": "fx",
+  "name": "Forex",
+  "short": "FX",
+  "timeZone": "America/New_York",
+  "hours": "24/5",
+  "feed": "Live",
+  "pulse": [
+   {
+    "symbol": "FX:EURUSD",
+    "label": "EUR / USD"
+   },
+   {
+    "symbol": "FX:GBPUSD",
+    "label": "GBP / USD"
+   },
+   {
+    "symbol": "FX:USDJPY",
+    "label": "USD / JPY"
+   },
+   {
+    "symbol": "FX:AUDUSD",
+    "label": "AUD / USD"
+   }
+  ],
+  "groups": [
+   {
+    "title": "Majors",
+    "symbols": [
+     [
+      "FX:EURUSD",
+      "EUR / USD"
+     ],
+     [
+      "FX:GBPUSD",
+      "GBP / USD"
+     ],
+     [
+      "FX:USDJPY",
+      "USD / JPY"
+     ],
+     [
+      "FX:USDCHF",
+      "USD / CHF"
+     ]
+    ]
+   },
+   {
+    "title": "Commodity FX",
+    "symbols": [
+     [
+      "FX:AUDUSD",
+      "AUD / USD"
+     ],
+     [
+      "FX:USDCAD",
+      "USD / CAD"
+     ],
+     [
+      "FX:NZDUSD",
+      "NZD / USD"
+     ]
+    ]
+   }
+  ],
+  "news": "forex"
+ }
+]
