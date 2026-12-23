@@ -22,6 +22,7 @@ RustyStock's name and logo are its own. It isn't run or endorsed by the Open Dev
 ## Other work in this repository
 
 - **Charts in the Windows app:** [Lightweight Charts](https://github.com/tradingview/lightweight-charts)™ 5.4.0, copyright © TradingView, Inc., Apache License 2.0, `app/chart/LICENSE-lightweight-charts.txt`. The library is unchanged. TradingView's site is <https://www.tradingview.com>.
+- **Memory and keys in the Windows app:** [mimalloc](https://github.com/microsoft/mimalloc), MIT license, and [keyring](https://github.com/hwchen/keyring-rs), MIT or Apache License 2.0.
 - **Icons:** [Lucide](https://lucide.dev), ISC license, `assets/LICENSE-lucide.txt`.
 - **Fonts:** Inter, JetBrains Mono and IBM Plex Sans Arabic, SIL Open Font License, texts in `assets/fonts/`. `app/fonts/` has the same fonts for the Windows app: IBM's own files for Arabic, and Inter and JetBrains Mono turned from web fonts into TrueType files.
 - **Country names:** [react-select-country-list](https://github.com/Chun-Lin/react-select-country-list), MIT license, with the Polish and Arabic names from Unicode's CLDR.

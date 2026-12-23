@@ -303,5 +303,315 @@
   "24 hours",
   "24 godziny",
   "24 ساعة"
+ ],
+ "keys": [
+  "API keys",
+  "Klucze API",
+  "مفاتيح API"
+ ],
+ "keysNote": [
+  "RustyStock works without any. Each one adds something.",
+  "RustyStock działa bez nich. Każdy coś dodaje.",
+  "يعمل RustyStock بدونها، وكل مفتاح يضيف شيئًا."
+ ],
+ "on": [
+  "On",
+  "Włączone",
+  "مفعّل"
+ ],
+ "off": [
+  "Off",
+  "Wyłączone",
+  "غير مفعّل"
+ ],
+ "apiKey": [
+  "API key",
+  "Klucz API",
+  "مفتاح API"
+ ],
+ "yourEmail": [
+  "Your email address",
+  "Twój adres e-mail",
+  "بريدك الإلكتروني"
+ ],
+ "mailTo": [
+  "Send alerts to",
+  "Wysyłaj alerty na adres",
+  "إرسال التنبيهات إلى"
+ ],
+ "mailHost": [
+  "Mail server",
+  "Serwer poczty",
+  "خادم البريد"
+ ],
+ "mailPort": [
+  "Port",
+  "Port",
+  "المنفذ"
+ ],
+ "mailUser": [
+  "User name",
+  "Nazwa użytkownika",
+  "اسم المستخدم"
+ ],
+ "mailPassword": [
+  "Password",
+  "Hasło",
+  "كلمة المرور"
+ ],
+ "mailFrom": [
+  "Sender, if not the user name",
+  "Nadawca, jeśli inny",
+  "المرسل، إن لم يكن اسم المستخدم"
+ ],
+ "modelChoice": [
+  "Model, if you want another",
+  "Model, jeśli chcesz inny",
+  "النموذج، إن أردت غيره"
+ ],
+ "model": [
+  "Model",
+  "Model",
+  "النموذج"
+ ],
+ "address": [
+  "Address",
+  "Adres",
+  "العنوان"
+ ],
+ "otherAi": [
+  "Another",
+  "Inny",
+  "غير ذلك"
+ ],
+ "secName": [
+  "SEC filings",
+  "Raporty SEC",
+  "إفصاحات SEC"
+ ],
+ "emailName": [
+  "Email alerts",
+  "Alerty e-mail",
+  "تنبيهات البريد"
+ ],
+ "aiName": [
+  "AI summaries",
+  "Podsumowania AI",
+  "ملخصات الذكاء الاصطناعي"
+ ],
+ "finnhubShort": [
+  "US prices, figures and news",
+  "Ceny i wiadomości z USA",
+  "أسعار وأرقام وأخبار أمريكية"
+ ],
+ "secShort": [
+  "Reports and company facts",
+  "Raporty i dane spółek",
+  "التقارير وبيانات الشركات"
+ ],
+ "adanosShort": [
+  "What people say",
+  "Co mówią ludzie",
+  "ما يقوله الناس"
+ ],
+ "alphaiShort": [
+  "News scored for relevance",
+  "Wiadomości z oceną wagi",
+  "أخبار مقيّمة حسب الأهمية"
+ ],
+ "emailShort": [
+  "Alerts in your inbox",
+  "Alerty w Twojej skrzynce",
+  "التنبيهات في بريدك"
+ ],
+ "aiShort": [
+  "The news in a few sentences",
+  "Wiadomości w kilku zdaniach",
+  "الأخبار في بضع جمل"
+ ],
+ "finnhubWhat": [
+  "For US stocks: the price of the stock you open, company figures, news and the prices alerts are checked with come from Finnhub instead of Yahoo.",
+  "Dla spółek z USA: cena otwartej spółki, dane firmy, wiadomości i ceny do sprawdzania alertów pochodzą z Finnhub zamiast z Yahoo.",
+  "للأسهم الأمريكية: سعر السهم الذي تفتحه وأرقام الشركة والأخبار وأسعار فحص التنبيهات تأتي من Finnhub بدلًا من Yahoo."
+ ],
+ "finnhubNote": [
+  "The free plan allows 60 requests a minute. Several keys work too, with commas between them.",
+  "Darmowy plan pozwala na 60 zapytań na minutę. Możesz podać kilka kluczy, oddzielonych przecinkami.",
+  "تسمح الخطة المجانية بـ 60 طلبًا في الدقيقة. يمكنك إدخال عدة مفاتيح تفصل بينها فواصل."
+ ],
+ "secWhat": [
+  "Adds a card to stocks in the S&P 500 and the Nasdaq-100: industry, fiscal year, and links to the latest annual and quarterly reports.",
+  "Dodaje kartę spółkom z S&P 500 i Nasdaq-100: branża, rok obrotowy oraz linki do ostatniego raportu rocznego i kwartalnego.",
+  "يضيف بطاقة لأسهم S&P 500 وNasdaq-100: القطاع والسنة المالية وروابط لأحدث تقرير سنوي وربع سنوي."
+ ],
+ "secNote": [
+  "This needs no key. The SEC asks every program for a contact address, so yours goes to sec.gov with each request.",
+  "Klucz nie jest potrzebny. SEC prosi każdy program o adres kontaktowy, więc Twój trafia do sec.gov z każdym zapytaniem.",
+  "لا يحتاج إلى مفتاح. تطلب SEC من كل برنامج عنوانًا للتواصل، لذا يُرسل عنوانك إلى sec.gov مع كل طلب."
+ ],
+ "adanosWhat": [
+  "Adds a sentiment card to US stocks: how much Reddit, X, the news and Polymarket talk about them, and how positive that is.",
+  "Dodaje spółkom z USA kartę nastrojów: ile mówią o nich Reddit, X, wiadomości i Polymarket oraz jak pozytywnie.",
+  "يضيف بطاقة معنويات للأسهم الأمريكية: كم يتحدث عنها Reddit وX والأخبار وPolymarket، ومدى إيجابية ذلك."
+ ],
+ "adanosNote": [
+  "Each stock you open takes four requests.",
+  "Każda otwarta spółka to cztery zapytania.",
+  "كل سهم تفتحه يستهلك أربعة طلبات."
+ ],
+ "alphaiWhat": [
+  "Adds scored news to US stocks: recent stories rated 1 to 10 for relevance, and whether they are good or bad for the stock.",
+  "Dodaje spółkom z USA ocenione wiadomości: wagę każdej w skali od 1 do 10 oraz to, czy jest dobra, czy zła dla spółki.",
+  "يضيف أخبارًا مقيّمة للأسهم الأمريكية: أهمية كل خبر من 1 إلى 10، وهل هو جيد للسهم أم سيئ."
+ ],
+ "alphaiNote": [
+  "The free plan allows 100 requests a day. Each stock you open takes one.",
+  "Darmowy plan pozwala na 100 zapytań dziennie. Każda otwarta spółka to jedno zapytanie.",
+  "تسمح الخطة المجانية بـ 100 طلب يوميًا. كل سهم تفتحه يستهلك طلبًا واحدًا."
+ ],
+ "emailWhat": [
+  "Emails you when an alert goes off, besides the notice on screen. Alerts are checked only while RustyStock is open.",
+  "Wysyła e-mail, gdy zadziała alert, oprócz powiadomienia na ekranie. Alerty są sprawdzane tylko, gdy RustyStock jest otwarty.",
+  "يرسل إليك بريدًا عند انطلاق تنبيه، إضافة إلى الإشعار على الشاشة. لا تُفحص التنبيهات إلا أثناء فتح RustyStock."
+ ],
+ "emailNote": [
+  "With Gmail, use smtp.gmail.com, port 587 and an app password. Your usual password won’t work.",
+  "W Gmailu użyj smtp.gmail.com, portu 587 i hasła do aplikacji. Zwykłe hasło nie zadziała.",
+  "مع Gmail استخدم smtp.gmail.com والمنفذ 587 وكلمة مرور للتطبيقات. كلمة المرور المعتادة لن تعمل."
+ ],
+ "aiWhat": [
+  "Adds a Summarize button to the news, which says in a few sentences what the headlines come down to.",
+  "Dodaje do wiadomości przycisk Podsumuj, który w kilku zdaniach mówi, co wynika z nagłówków.",
+  "يضيف زر «تلخيص» إلى الأخبار، ليقول في بضع جمل خلاصة العناوين."
+ ],
+ "aiNote": [
+  "Only headlines and their short descriptions are sent, and only when you press the button.",
+  "Wysyłane są tylko nagłówki i ich krótkie opisy, i tylko po naciśnięciu przycisku.",
+  "تُرسل العناوين وأوصافها القصيرة فقط، وعند الضغط على الزر فقط."
+ ],
+ "getKey": [
+  "Get a key",
+  "Zdobądź klucz",
+  "احصل على مفتاح"
+ ],
+ "getPassword": [
+  "Gmail app passwords",
+  "Hasła do aplikacji Gmail",
+  "كلمات مرور تطبيقات Gmail"
+ ],
+ "saveCheck": [
+  "Save and check",
+  "Zapisz i sprawdź",
+  "حفظ وفحص"
+ ],
+ "saveSend": [
+  "Save and send a test",
+  "Zapisz i wyślij test",
+  "حفظ وإرسال تجربة"
+ ],
+ "switchOff": [
+  "Remove",
+  "Usuń",
+  "إزالة"
+ ],
+ "checking": [
+  "Checking…",
+  "Sprawdzam…",
+  "جارٍ الفحص…"
+ ],
+ "works": [
+  "It works and is switched on.",
+  "Działa i jest włączone.",
+  "يعمل وهو مفعّل."
+ ],
+ "mailWorks": [
+  "Switched on. A test email is on its way to {to}.",
+  "Włączone. Testowy e-mail jest w drodze na adres {to}.",
+  "تم التفعيل. رسالة تجريبية في الطريق إلى {to}."
+ ],
+ "missing": [
+  "Fill in “{field}”.",
+  "Uzupełnij pole „{field}”.",
+  "املأ حقل «{field}»."
+ ],
+ "wrong": [
+  "“{field}” doesn’t look right.",
+  "Pole „{field}” wygląda na błędne.",
+  "حقل «{field}» يبدو غير صحيح."
+ ],
+ "refused": [
+  "{name} doesn’t accept this. Nothing was changed.",
+  "{name} tego nie przyjmuje. Nic nie zmieniono.",
+  "لا يقبل {name} هذا. لم يتغير شيء."
+ ],
+ "busy": [
+  "Saved and switched on, but not checked: {name} allows no more requests for now.",
+  "Zapisano i włączono, ale nie sprawdzono: {name} nie przyjmuje teraz więcej zapytań.",
+  "تم الحفظ والتفعيل دون فحص: لا يسمح {name} بمزيد من الطلبات حاليًا."
+ ],
+ "unreachable": [
+  "Saved and switched on, but not checked: {name} didn’t answer.",
+  "Zapisano i włączono, ale nie sprawdzono: {name} nie odpowiada.",
+  "تم الحفظ والتفعيل دون فحص: لم يستجب {name}."
+ ],
+ "odd": [
+  "That didn’t work, so nothing was changed. {why}",
+  "Nie udało się, więc nic nie zmieniono. {why}",
+  "لم ينجح ذلك، فلم يتغير شيء. {why}"
+ ],
+ "notKept": [
+  "It couldn’t be saved: {why}",
+  "Nie udało się zapisać: {why}",
+  "تعذّر الحفظ: {why}"
+ ],
+ "keptWindows": [
+  "Kept in Windows Credential Manager, encrypted for your Windows account. Each goes only to its own service.",
+  "Przechowywane w Menedżerze poświadczeń Windows, zaszyfrowane dla Twojego konta. Każdy trafia tylko do swojego serwisu.",
+  "تُحفظ في «إدارة بيانات الاعتماد» في Windows مشفّرة لحسابك. لا يُرسل كل مفتاح إلا إلى خدمته."
+ ],
+ "keptFile": [
+  "Kept in a file on this computer that only your account can read. Each goes only to its own service.",
+  "Przechowywane na tym komputerze w pliku, który odczyta tylko Twoje konto. Każdy trafia tylko do swojego serwisu.",
+  "تُحفظ في ملف على هذا الحاسوب لا يقرؤه إلا حسابك. لا يُرسل كل مفتاح إلا إلى خدمته."
+ ],
+ "testMailTitle": [
+  "RustyStock can email you",
+  "RustyStock może wysyłać Ci e-maile",
+  "يستطيع RustyStock مراسلتك"
+ ],
+ "testMail": [
+  "This is a test. When an alert goes off, you will get an email like this one.",
+  "To test. Gdy zadziała alert, dostaniesz taki e-mail jak ten.",
+  "هذه رسالة تجريبية. عندما ينطلق تنبيه ستصلك رسالة كهذه."
+ ],
+ "notMailed": [
+  "{symbol} reached your alert, but the email couldn’t be sent",
+  "{symbol} osiągnął Twój alert, ale e-maila nie udało się wysłać",
+  "بلغ {symbol} التنبيه الذي ضبطته، لكن تعذّر إرسال البريد"
+ ],
+ "summarize": [
+  "Summarize",
+  "Podsumuj",
+  "تلخيص"
+ ],
+ "writing": [
+  "Reading the headlines…",
+  "Czytam nagłówki…",
+  "جارٍ قراءة العناوين…"
+ ],
+ "noSummary": [
+  "The summary didn’t come through. Try again in a moment.",
+  "Nie udało się uzyskać podsumowania. Spróbuj za chwilę.",
+  "تعذّر الحصول على الملخص. حاول بعد قليل."
+ ],
+ "byAi": [
+  "Written by AI from the headlines below. It can be wrong.",
+  "Napisane przez AI na podstawie poniższych nagłówków. Może się mylić.",
+  "كتبه الذكاء الاصطناعي من العناوين أدناه، وقد يخطئ."
+ ],
+ "aiService": [
+  "The AI service",
+  "Usługa AI",
+  "خدمة الذكاء الاصطناعي"
  ]
 }

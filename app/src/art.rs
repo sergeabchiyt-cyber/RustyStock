@@ -33,7 +33,9 @@ macro_rules! icons {
 icons! {
     Back = "arrow-left", Leave = "arrow-up-right", Bell = "bell", BellRing = "bell-ring",  Markets = "layout-dashboard",
     Heatmap = "layout-grid", AddList = "list-plus",  Plus = "plus",  Search = "search", Star = "star", StarFull = "star-full",
-    Trash = "trash-2", Offline = "wifi-off", Close = "x",
+    Trash = "trash-2", Offline = "wifi-off", Close = "x", Key = "key-round", Show = "eye", Hide = "eye-off",
+    Paste = "clipboard-paste", Sparkles = "sparkles", Lock = "lock", Mail = "mail", Filings = "landmark",
+    Talk = "message-circle", News = "newspaper", Company = "building-2",
 }
 
 pub fn icon<'a, M: 'a>(icon: Icon, size: f32, color: Color) -> Element<'a, M> {

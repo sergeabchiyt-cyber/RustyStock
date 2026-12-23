@@ -95,12 +95,24 @@ fn heat(percent: f64, scale: f64) -> Color {
     Color::from_rgb(mix(calm.r, to.r), mix(calm.g, to.g), mix(calm.b, to.b))
 }
 
+/// The sizes of letters on tiles. Every size of a letter is kept as a picture once drawn, which
+/// with a size for each tile would be thousands.
+const SIZES: [f32; 14] =
+    [7.5, 8.5, 9.5, 10.5, 11.5, 12.5, 14.0, 15.5, 17.0, 19.0, 21.0, 24.0, 27.0, 30.0];
+
+/// The largest of these that is no larger than `size`, if any.
+fn letters(size: f32) -> Option<f32> {
+    SIZES.into_iter().rev().find(|step| *step <= size)
+}
+
 const GAP: f64 = 1.0;
 const HEADING: f64 = 20.0;
 
 pub struct Heat<'a, F> {
     groups: &'a [Group],
     scale: f64,
+    /// How many of the window's pixels one of ours is.
+    pixel: f32,
     send: F,
 }
 
@@ -114,9 +126,10 @@ pub enum Did {
 pub fn view<'a, M: 'a>(
     groups: &'a [Group],
     scale: f64,
+    pixel: f32,
     send: impl Fn(Did) -> M + 'a,
 ) -> Element<'a, M> {
-    canvas::Canvas::new(Heat { groups, scale, send }).width(Fill).height(Fill).into()
+    canvas::Canvas::new(Heat { groups, scale, pixel, send }).width(Fill).height(Fill).into()
 }
 
 #[derive(Default)]
@@ -188,35 +201,38 @@ impl<F> Heat<'_, F> {
             heat(tile.percent, self.scale),
         );
 
-        let letters = theme::text_width(tile.label.clone(), 1.0) as f32;
-        let size = (w * 0.78 / letters.max(0.5)).min(h * 0.38).min(30.0);
-        if size < 7.0 {
+        let wide = theme::text_width(tile.label.clone(), 1.0) as f32;
+        let Some(size) = letters((w * 0.78 / wide.max(0.5)).min(h * 0.38)) else {
             return;
-        }
+        };
         let change = rustystock::numbers::percent(tile.percent);
         let small =
             (size * 0.62).max(8.5).min(w * 0.86 / theme::text_width(change.clone(), 1.06) as f32);
-        let percent = h > size * 2.4 && small >= 7.5;
+        let small = letters(small).filter(|_| h > size * 2.4);
         let middle = Point::new(corner.x + w / 2.0, corner.y + h / 2.0);
         let mut write = |content: String, y: f32, size: f32, alpha: f32| {
+            // On a whole pixel, for the same reason.
+            let height = size * 1.3;
+            let top = ((y - height / 2.0) * self.pixel).round() / self.pixel;
             frame.fill_text(canvas::Text {
                 content,
-                position: Point::new(middle.x, y),
+                position: Point::new(middle.x, top),
                 color: Color::WHITE.scale_alpha(alpha),
                 size: Pixels(size),
                 font: theme::BOLD,
                 align_x: Alignment::Center,
-                align_y: alignment::Vertical::Center,
+                align_y: alignment::Vertical::Top,
+                line_height: Pixels(height).into(),
                 ..canvas::Text::default()
             });
         };
         write(
             tile.label.clone(),
-            if percent { middle.y - size * 0.45 } else { middle.y },
+            if small.is_some() { middle.y - size * 0.45 } else { middle.y },
             size,
             1.0,
         );
-        if percent {
+        if let Some(small) = small {
             write(change, middle.y + size * 0.62, small, 0.82);
         }
     }

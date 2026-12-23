@@ -22,7 +22,7 @@
     width: 600,
     height: 400,
     layout: {
-      background: { color: "#1f1e1a" }, textColor: "#9d9b94", fontFamily: MONO, fontSize: 11, attributionLogo: false,
+      background: { color: "#1f1e1a" }, textColor: "#9d9b94", fontFamily: MONO, fontSize: 12, attributionLogo: false,
       panes: { separatorColor: "#32312c", separatorHoverColor: "#32312c", enableResize: false },
     },
     grid: { vertLines: { color: "#292823" }, horzLines: { color: "#292823" } },

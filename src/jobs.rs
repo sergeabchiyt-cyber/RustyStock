@@ -154,7 +154,7 @@ async fn email_alert(
 
 // ---- welcome ----
 
-fn english_name(lang: Lang) -> &'static str {
+pub fn english_name(lang: Lang) -> &'static str {
     match lang {
         Lang::En => "English",
         Lang::Pl => "Polish",

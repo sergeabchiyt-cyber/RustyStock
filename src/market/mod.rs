@@ -552,12 +552,20 @@ impl Market {
                 let fetch = async move { finnhub.search(&asked).await.map(Arc::new) };
                 self.searches.get(&query, HOUR / 2, fetch).await
             }
-            None => {
-                let yahoo = self.yahoo.clone();
-                let fetch = async move { yahoo.search(&asked).await.map(Arc::new) };
-                self.searches.get(&query, HOUR / 2, fetch).await
-            }
+            None => return self.search_everywhere(&query).await,
         };
+        found.map(|hits| hits.to_vec()).unwrap_or_default()
+    }
+
+    /// Yahoo's search, which also knows coins and the markets outside the US.
+    pub async fn search_everywhere(&self, query: &str) -> Vec<Hit> {
+        let query = query.trim().to_lowercase();
+        if query.is_empty() {
+            return popular();
+        }
+        let (yahoo, asked) = (self.yahoo.clone(), query.clone());
+        let fetch = async move { yahoo.search(&asked).await.map(Arc::new) };
+        let found = self.searches.get(&format!("yahoo {query}"), HOUR / 2, fetch).await;
         found.map(|hits| hits.to_vec()).unwrap_or_default()
     }
 

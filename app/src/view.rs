@@ -1,7 +1,7 @@
 //! What it looks like.
 
 use crate::{
-    App, Dialog, Draft, FIELD, Message, PAGE, Page, Stock,
+    App, Dialog, Draft, FIELD, Message, PAGE, Page, Stock, Zoom,
     art::{self, Icon, icon},
     before,
     data::{Range, Study, can_alert},
@@ -24,12 +24,12 @@ use rustystock::{
     sma::{PERIODS, Side},
 };
 
-type View<'a> = Element<'a, Message>;
+pub type View<'a> = Element<'a, Message>;
 
 const SIDE: f32 = 236.0;
 const EDGE: f32 = 28.0;
 
-fn words<'a>(
+pub fn words<'a>(
     content: impl text::IntoFragment<'a>,
     size: f32,
     color: Color,
@@ -37,12 +37,12 @@ fn words<'a>(
     text(content).size(size).color(color)
 }
 
-fn strong<'a>(content: impl text::IntoFragment<'a>, size: f32) -> iced::widget::Text<'a> {
+pub fn strong<'a>(content: impl text::IntoFragment<'a>, size: f32) -> iced::widget::Text<'a> {
     words(content, size, theme::INK).font(theme::BOLD)
 }
 
 /// Prices and percentages, in digits of one width.
-fn digits<'a>(
+pub fn digits<'a>(
     content: impl text::IntoFragment<'a>,
     size: f32,
     color: Color,
@@ -77,7 +77,7 @@ fn small<'a>(label: impl Into<View<'a>>, message: Message) -> button::Button<'a,
 
 impl App {
     /// A line of things, from the right in Arabic.
-    fn line<'a>(
+    pub fn line<'a>(
         &self,
         items: impl IntoIterator<Item = View<'a>, IntoIter: DoubleEndedIterator>,
     ) -> Row<'a, Message> {
@@ -89,21 +89,42 @@ impl App {
         line.align_y(Alignment::Center)
     }
 
-    fn start(&self) -> Alignment {
+    pub fn start(&self) -> Alignment {
         if self.lang == Lang::Ar { Alignment::End } else { Alignment::Start }
     }
 
-    fn end(&self) -> Alignment {
+    pub fn end(&self) -> Alignment {
         if self.lang == Lang::Ar { Alignment::Start } else { Alignment::End }
     }
 
-    fn lines<'a>(&self, items: impl IntoIterator<Item = View<'a>>) -> Column<'a, Message> {
+    pub fn lines<'a>(&self, items: impl IntoIterator<Item = View<'a>>) -> Column<'a, Message> {
         Column::with_children(items).align_x(self.start())
     }
 
     /// The width of the page beside the sidebar.
     fn width(&self) -> f32 {
         self.size.width - SIDE - EDGE * 2.0
+    }
+
+    /// A screen of 720 lines, less its taskbar and title. Things move closer together there, so
+    /// a chart fits below what is above it.
+    fn is_low(&self) -> bool {
+        self.size.height < 760.0
+    }
+
+    /// Above and below the page, and between its parts.
+    fn gaps(&self) -> (f32, f32) {
+        if self.is_low() { (16.0, 13.0) } else { (24.0, 18.0) }
+    }
+
+    /// The name of a page, and when its market is open.
+    fn page_head(&self, name: &'static str) -> View<'_> {
+        let title = strong(self.say(name), 25.0).into();
+        if self.is_low() {
+            self.line([title, self.market_line()]).spacing(18).into()
+        } else {
+            self.lines([title, self.market_line()]).spacing(6).into()
+        }
     }
 
     pub fn view(&self) -> View<'_> {
@@ -202,7 +223,12 @@ impl App {
             side.push(space::vertical().into());
         }
         side.push(self.foot());
-        let side = self.lines(side).spacing(16).padding([18, 12]).width(SIDE).height(Fill);
+        let side = self
+            .lines(side)
+            .spacing(if self.is_low() { 12 } else { 16 })
+            .padding([18, 12])
+            .width(SIDE)
+            .height(Fill);
         container(side).style(theme::side).into()
     }
 
@@ -230,9 +256,24 @@ impl App {
     }
 
     fn foot(&self) -> View<'_> {
+        let keys = [
+            icon(Icon::Key, 17.0, theme::FAINT),
+            text(self.say("keys")).size(14).font(theme::MEDIUM).into(),
+            space::horizontal().into(),
+        ];
+        let keys = button(self.line(keys).spacing(11).width(Fill)).padding([8, 10]).width(Fill);
+        let keys = keys.style(theme::nav(false)).on_press(Message::Keys);
+
+        let zoom = |sign, zoom| {
+            button(words(sign, 14.0, theme::MUTED).font(theme::MEDIUM))
+                .padding([1, 7])
+                .style(theme::plain)
+                .on_press(Message::Zoom(zoom))
+                .into()
+        };
         let state = match self.fresh {
             _ if self.failing => {
-                let note = words(self.say("offline"), 12.0, theme::DOWN);
+                let note = words(self.say("offline"), 12.0, theme::DOWN).width(Fill);
                 self.line([icon(Icon::Offline, 13.0, theme::DOWN), note.into()]).spacing(7)
             }
             Some(at) => {
@@ -256,8 +297,10 @@ impl App {
                 .on_press(Message::Lang(lang))
                 .into()
         });
-        let foot = self.lines([state.into(), self.line(languages).spacing(6).into()]).spacing(8);
-        container(foot).padding([0, 8]).into()
+        let state =
+            self.line([state.width(Fill).into(), zoom("A−", Zoom::Out), zoom("A+", Zoom::In)]);
+        let foot = self.lines([state.into(), self.line(languages).spacing(6).into()]).spacing(6);
+        self.lines([keys.into(), container(foot).padding([0, 8]).into()]).spacing(10).into()
     }
 
     fn list_name<'a>(&'a self, list: &'a List) -> &'a str {
@@ -267,12 +310,13 @@ impl App {
     // ---- shared pieces ----
 
     fn page<'a>(&self, content: impl IntoIterator<Item = View<'a>>) -> View<'a> {
+        let (edge, gap) = self.gaps();
         let content =
-            self.lines(content).spacing(18).padding(Padding::from([24.0, EDGE])).width(Fill);
+            self.lines(content).spacing(gap).padding(Padding::from([edge, EDGE])).width(Fill);
         scrollable(content).id(PAGE).style(theme::scroll).height(Fill).direction(thin()).into()
     }
 
-    fn card<'a>(
+    pub fn card<'a>(
         &'a self,
         title: &'a str,
         more: Option<View<'a>>,
@@ -363,7 +407,7 @@ impl App {
         if detailed || at.is_some() {
             let color = theme::trend(bar.close - bar.open);
             let part = |name: &'static str, value: f64| -> View {
-                row![digits(name, 11.0, theme::FAINT), digits(show(value), 11.0, color)]
+                row![digits(name, 12.0, theme::FAINT), digits(show(value), 12.0, color)]
                     .spacing(4)
                     .into()
             };
@@ -371,8 +415,8 @@ impl App {
                 Row::new().spacing(10).push(part("O", bar.open)).push(part("H", bar.high));
             legend = legend.push(part("L", bar.low)).push(part("C", bar.close));
             if bar.volume > 0.0 {
-                let volume = digits(many(bar.volume), 11.0, theme::MUTED);
-                legend = legend.push(row![digits("V", 11.0, theme::FAINT), volume].spacing(4));
+                let volume = digits(many(bar.volume), 12.0, theme::MUTED);
+                legend = legend.push(row![digits("V", 12.0, theme::FAINT), volume].spacing(4));
             }
             layers = layers.push(pin(legend).x(8).y(6));
         }
@@ -389,9 +433,9 @@ impl App {
                 });
                 let mut part = Row::new().spacing(4);
                 if !label.name.is_empty() {
-                    part = part.push(digits(label.name.as_str(), 11.0, theme::FAINT));
+                    part = part.push(digits(label.name.as_str(), 12.0, theme::FAINT));
                 }
-                names = names.push(part.push(digits(value, 11.0, color)));
+                names = names.push(part.push(digits(value, 12.0, color)));
                 any = true;
             }
             if any {
@@ -407,7 +451,7 @@ impl App {
     /// What the chart is drawn with, and where all of TradingView is.
     fn chart_foot<'a>(&'a self, stock: &Stock) -> View<'a> {
         let credit =
-            button(words(self.say("chartsBy"), 11.0, theme::FAINT)).padding(0).style(theme::link);
+            button(words(self.say("chartsBy"), 12.0, theme::FAINT)).padding(0).style(theme::link);
         let full = [
             words(self.say("fullChart"), 12.0, theme::MUTED).into(),
             icon(Icon::Leave, 13.0, theme::MUTED),
@@ -439,7 +483,7 @@ impl App {
                     .font(theme::MEDIUM)
                     .wrapping(text::Wrapping::None)
                     .into(),
-                digits(symbols::short(&stock.symbol).to_owned(), 11.0, theme::FAINT).into(),
+                digits(symbols::short(&stock.symbol).to_owned(), 12.0, theme::FAINT).into(),
             ]);
             let items = [
                 art::logo(&stock.symbol, &stock.name, 30.0),
@@ -460,6 +504,15 @@ impl App {
 
     fn owned_spark<'a>(&'a self, symbol: &str, listing: Option<&Listing>, width: f32) -> View<'a> {
         art::spark(self.course(symbol), listing.map(before), false, width, 26.0)
+    }
+
+    fn news_card(&self, most: usize) -> View<'_> {
+        let articles = self.articles(most);
+        let body = match self.summary() {
+            Some(summary) => self.lines([summary, articles]).spacing(8).into(),
+            None => articles,
+        };
+        self.card(self.say("news"), self.summarize_button(), body)
     }
 
     fn articles(&self, most: usize) -> View<'_> {
@@ -486,8 +539,6 @@ impl App {
     // ---- markets ----
 
     fn markets(&self) -> View<'_> {
-        let head =
-            self.lines([strong(self.say("markets"), 25.0).into(), self.market_line()]).spacing(6);
         let tiles =
             self.tiles_of_market().enumerate().map(|(at, stock)| self.pulse_tile(at, stock));
         let tiles = self.line(tiles.collect::<Vec<_>>()).spacing(12).width(Fill);
@@ -496,7 +547,7 @@ impl App {
         let chart = subject.as_ref().map(|stock| {
             let mut title = vec![strong(stock.name.clone(), 14.0).into()];
             if let Some(change) = self.period_change().filter(|_| self.day != Range::Day) {
-                title.push(chip(change, 11.0));
+                title.push(chip(change, 12.0));
                 title.push(words(self.say("over"), 12.0, theme::FAINT).into());
             }
             let open = button(words(self.say("openPage"), 12.0, theme::MUTED))
@@ -529,7 +580,7 @@ impl App {
         };
         let table =
             container(self.lines([tabs.into(), table]).spacing(8)).padding(12).style(theme::card);
-        let news = self.card(self.say("news"), None, self.articles(6));
+        let news = self.news_card(6);
         let under: View = if wide {
             let table = table.width(Length::FillPortion(6)).into();
             let news = container(news).width(Length::FillPortion(5)).into();
@@ -537,13 +588,14 @@ impl App {
         } else {
             self.lines([table.width(Fill).into(), news]).spacing(14).into()
         };
-        let mut all = vec![head.into(), self.market_pills(), tiles.into()];
+        let mut all = vec![self.page_head("markets"), self.market_pills(), tiles.into()];
         all.extend(chart);
         all.push(under);
         self.page(all)
     }
 
     fn pulse_tile<'a>(&'a self, at: usize, stock: Stock) -> View<'a> {
+        let low = self.is_low();
         let listing = self.listing(&stock.symbol);
         let name = theme::fit(&stock.name, 13.0, self.width() / 4.0 - 98.0);
         let head = [
@@ -552,24 +604,23 @@ impl App {
                 .wrapping(text::Wrapping::None)
                 .into(),
             space::horizontal().into(),
-            container(listing.map(|listing| chip(listing.percent, 11.0))).height(20).into(),
+            container(listing.map(|listing| chip(listing.percent, 12.0))).height(20).into(),
         ];
         let price = strong(listing.map_or("–".into(), money), 20.0);
         let base = listing.map(before);
         let content = self.lines([
             self.line(head).into(),
             price.into(),
-            art::spark(self.course(&stock.symbol), base, true, Fill, 44.0),
+            art::spark(self.course(&stock.symbol), base, true, Fill, if low { 30.0 } else { 44.0 }),
         ]);
-        let tile = button(content.spacing(8)).padding(14).width(Fill);
+        let tile = button(content.spacing(if low { 5 } else { 8 }));
+        let tile = tile.padding(if low { 12 } else { 14 }).width(Fill);
         tile.style(theme::tile(at == self.pulse)).on_press(Message::Pulse(at)).into()
     }
 
     // ---- heatmap ----
 
     fn heatmap(&self) -> View<'_> {
-        let title =
-            self.lines([strong(self.say("heatmap"), 25.0).into(), self.market_line()]).spacing(6);
         let told: View = match &self.tile {
             Some(tile) => {
                 let listing = self.listing(&tile.symbol);
@@ -607,13 +658,14 @@ impl App {
             } else {
                 3.0
             };
-            heat::view(&self.tiles, scale, Message::Heat)
+            heat::view(&self.tiles, scale, self.scale * self.zoom, Message::Heat)
         };
         let map = container(map).padding(6).height(Fill).width(Fill).style(theme::card);
-        let all = [title.into(), self.market_pills(), told, map.into()];
+        let all = [self.page_head("heatmap"), self.market_pills(), told, map.into()];
+        let (edge, gap) = self.gaps();
         self.lines(all)
-            .spacing(14)
-            .padding(Padding::from([24.0, EDGE]))
+            .spacing(gap.min(14.0))
+            .padding(Padding::from([edge, EDGE]))
             .width(Fill)
             .height(Fill)
             .into()
@@ -632,18 +684,23 @@ impl App {
                 Some(name) => symbols::tidy(&stock.symbol, name),
                 None => &stock.symbol,
             };
+        // On a low window the price stands beside the name, which leaves the chart its line.
+        let beside = self.is_low() && self.width() > 900.0;
+        let room = self.width() - if beside { 660.0 } else { 330.0 };
         let mut under = vec![digits(symbols::short(&stock.symbol), 13.0, theme::MUTED).into()];
         if let Some(exchange) =
             self.company.as_ref().and_then(|company| company.exchange.as_deref())
         {
-            under.push(words(exchange, 13.0, theme::FAINT).into());
+            under.push(words(symbols::exchange(exchange), 13.0, theme::FAINT).into());
         }
         let ticker = rustystock::tickers::find(&stock.symbol);
         if let Some(ticker) = ticker {
-            under.push(words(ticker.sub_industry.as_str(), 13.0, theme::FAINT).into());
+            let industry = theme::fit(&ticker.sub_industry, 13.0, (room - 125.0).max(100.0));
+            let industry = words(industry, 13.0, theme::FAINT).wrapping(text::Wrapping::None);
+            under.push(industry.into());
         }
         let label = self.lines([
-            strong(theme::fit(name, 23.0, (self.width() - 330.0).max(200.0)), 23.0)
+            strong(theme::fit(name, 23.0, room.max(160.0)), 23.0)
                 .wrapping(text::Wrapping::None)
                 .into(),
             self.line(under).spacing(9).into(),
@@ -674,9 +731,9 @@ impl App {
         }
         head.push(art::logo(&stock.symbol, name, 44.0));
         head.push(label.spacing(3).width(Fill).into());
-        head.push(self.line(actions).spacing(8).into());
 
-        let mut price = vec![strong(listing.map_or("–".into(), money), 32.0).into()];
+        let size = if beside { 26.0 } else { 32.0 };
+        let mut price = vec![strong(listing.map_or("–".into(), money), size).into()];
         if let Some(listing) = listing {
             let places = symbols::decimals(Some(listing), listing.price);
             let sign = if listing.change < 0.0 { "-" } else { "+" };
@@ -688,10 +745,14 @@ impl App {
         }
 
         let chart = self.stock_chart(stock);
+        let more = [self.sentiment_card(), self.facts_card()].into_iter().flatten();
         let mut cards = vec![self.figures(listing), self.trend_card()];
-        let news = self.card(self.say("news"), None, self.articles(8));
+        let stories = self.stories_card();
+        let news = self.news_card(8);
         let body: View = if self.width() > 900.0 {
-            let main = self.lines([chart, news]).spacing(14).width(Fill);
+            cards.extend(more);
+            let main = std::iter::once(chart).chain(stories).chain([news]);
+            let main = self.lines(main).spacing(14).width(Fill);
             let side = self.lines(cards).spacing(14).width(290);
             self.line([main.into(), side.into()]).align_y(Alignment::Start).spacing(14).into()
         } else {
@@ -699,9 +760,17 @@ impl App {
             let first = cards.pop().expect("two cards");
             let pair = [container(first).width(Fill).into(), container(last).width(Fill).into()];
             let pair = self.line(pair).align_y(Alignment::Start).spacing(14).into();
-            self.lines([chart, pair, news]).spacing(14).into()
+            let all = [chart, pair].into_iter().chain(more).chain(stories).chain([news]);
+            self.lines(all).spacing(14).into()
         };
-        self.page([self.line(head).spacing(13).into(), self.line(price).spacing(11).into(), body])
+        let price = self.line(price).spacing(11).into();
+        let actions = self.line(actions).spacing(8).into();
+        if beside {
+            head.extend([price, space().width(4).into(), actions]);
+            return self.page([self.line(head).spacing(13).into(), body]);
+        }
+        head.push(actions);
+        self.page([self.line(head).spacing(13).into(), price, body])
     }
 
     fn stock_chart<'a>(&'a self, stock: &Stock) -> View<'a> {
@@ -732,7 +801,9 @@ impl App {
         }
         let extra =
             [Study::Rsi, Study::Macd].into_iter().filter(|study| self.has(*study)).count() as f32;
-        let height = (self.size.height - 420.0).clamp(330.0, 700.0) + extra * 90.0;
+        // What is left of the window below everything above it.
+        let above = if self.is_low() && self.width() > 900.0 { 232.0 } else { 420.0 };
+        let height = (self.size.height - above).clamp(330.0, 700.0) + extra * 90.0;
         let body = self.lines([
             self.line(first).spacing(8).into(),
             Row::with_children(studies).spacing(6).wrap().vertical_spacing(6).into(),
@@ -857,7 +928,7 @@ impl App {
         .spacing(8)
         .width(Fill)
         .align_x(Alignment::Center);
-        let note = words(self.say("trendNote"), 11.5, theme::FAINT).line_height(1.45);
+        let note = words(self.say("trendNote"), 12.0, theme::FAINT).line_height(1.45);
         let body = self
             .lines([dial.into(), self.lines(readings).spacing(9).into(), note.into()])
             .spacing(16);
@@ -905,7 +976,7 @@ impl App {
                 let here = current.is_some_and(|current| current.id == list.id);
                 let label = [
                     text(self.list_name(list)).size(13).into(),
-                    digits(list.items.len().to_string(), 11.0, theme::FAINT).into(),
+                    digits(list.items.len().to_string(), 12.0, theme::FAINT).into(),
                 ];
                 let tab =
                     button(self.line(label).spacing(7)).padding([6, 11]).style(theme::pill(here));
@@ -970,7 +1041,7 @@ impl App {
                     .font(theme::MEDIUM)
                     .wrapping(text::Wrapping::None)
                     .into(),
-                digits(symbols::short(symbol), 11.0, theme::FAINT).into(),
+                digits(symbols::short(symbol), 12.0, theme::FAINT).into(),
             ]);
             let who =
                 self.line([art::logo(symbol, name, 34.0), label.spacing(2).into()]).spacing(12);
@@ -1322,11 +1393,11 @@ fn worth(listing: &Listing) -> Option<String> {
     Some(format!("{} {currency}", many(value)))
 }
 
-fn dot<'a>(color: Color) -> View<'a> {
+pub fn dot<'a>(color: Color) -> View<'a> {
     container(space().width(7).height(7)).style(theme::chip(color)).into()
 }
 
-fn thin() -> scrollable::Direction {
+pub fn thin() -> scrollable::Direction {
     let bar = scrollable::Scrollbar::new().width(8).margin(2).scroller_width(5);
     scrollable::Direction::Vertical(bar)
 }

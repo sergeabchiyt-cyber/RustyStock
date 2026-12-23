@@ -121,6 +121,13 @@ pub fn tidy<'a>(symbol: &str, name: &'a str) -> &'a str {
     name.strip_suffix(" USD").filter(|_| coin).unwrap_or(name)
 }
 
+/// "NASDAQ", which Finnhub calls "NASDAQ NMS - GLOBAL MARKET".
+pub fn exchange(name: &str) -> &str {
+    let known = [("NASDAQ", "NASDAQ"), ("NEW YORK STOCK EXCHANGE", "NYSE"), ("NYSE", "NYSE")];
+    let short = known.into_iter().find(|(long, _)| name.to_uppercase().starts_with(long));
+    short.map_or(name, |(_, short)| short)
+}
+
 /// Whether it trades all day and night, so that its change is that of the last 24 hours.
 pub fn is_coin(yahoo: &str) -> bool {
     yahoo.ends_with("-USD")

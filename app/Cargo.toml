@@ -23,6 +23,9 @@ mimalloc = { version = "0.1", default-features = false }
 open = "5"
 ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
 
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6", default-features = false, features = ["windows-native"] }
+
 [build-dependencies]
 winresource = { version = "0.1", default-features = false }
 
@@ -33,6 +36,20 @@ debug = 0
 lto = "thin"
 codegen-units = 4
 strip = true
+# A smaller program also takes less memory. What draws is worth its size.
+opt-level = "s"
+
+[profile.release.package]
+cosmic-text.opt-level = 3
+iced_graphics.opt-level = 3
+iced_tiny_skia.opt-level = 3
+resvg.opt-level = 3
+rquickjs-sys.opt-level = 3
+softbuffer.opt-level = 3
+swash.opt-level = 3
+tiny-skia.opt-level = 3
+tiny-skia-path.opt-level = 3
+zeno.opt-level = 3
 
 [lints.rust]
 unsafe_code = "forbid"

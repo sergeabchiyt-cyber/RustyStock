@@ -18,7 +18,8 @@ const LINK: &str = "color:#ccdadc;text-decoration:underline";
 const BOX: &str = "background:#212328;border-radius:8px;padding:20px;margin-bottom:10px";
 const TITLE: &str = "margin:0 0 15px;font-size:18px;font-weight:600;color:#ffffff";
 
-/// The frame around every email. Mail clients ignore stylesheets, so styles are inline.
+/// The frame around every email. Mail clients ignore stylesheets, so styles are inline. Without a
+/// `base_url`, as from the desktop app, there is nothing to link to.
 fn frame(lang: Lang, title: &str, base_url: &str, body: &Markup, footer: &Markup) -> String {
     html! {
         (DOCTYPE)
@@ -38,7 +39,9 @@ fn frame(lang: Lang, title: &str, base_url: &str, body: &Markup, footer: &Markup
                                 (body)
                                 div style="margin-top:32px;text-align:center" {
                                     p style=(SMALL) { (footer) }
-                                    p style=(SMALL) { a href=(base_url) style=(LINK) { (lang.t("Emails.common.visitApp")) } }
+                                    @if !base_url.is_empty() {
+                                        p style=(SMALL) { a href=(base_url) style=(LINK) { (lang.t("Emails.common.visitApp")) } }
+                                    }
                                 }
                             } }
                         }
@@ -229,12 +232,16 @@ pub fn alert(
                 (by_side("Emails.stockAlert.calloutBodyAbove", "Emails.stockAlert.calloutBodyBelow"))
             }
         }
-        (button(&f("Emails.stockAlert.cta"), &url))
+        @if !base_url.is_empty() { (button(&f("Emails.stockAlert.cta"), &url)) }
     };
     Email {
         to,
         subject: pick!("subject"),
-        text: format!("{}\n\n{url}\n", pick!("text")),
+        text: if base_url.is_empty() {
+            format!("{}\n", pick!("text"))
+        } else {
+            format!("{}\n\n{url}\n", pick!("text"))
+        },
         html: frame(
             lang,
             &pick!("title"),

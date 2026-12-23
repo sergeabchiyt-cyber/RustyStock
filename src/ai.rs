@@ -36,7 +36,7 @@ pub fn providers(get: &dyn Fn(&str) -> Option<String>) -> Result<Vec<Provider>, 
                 "GEMINI_BASE_URL",
                 "https://generativelanguage.googleapis.com/v1beta/models",
             ),
-            model: or("GEMINI_MODEL", "gemini-2.5-flash-lite"),
+            model: or("GEMINI_MODEL", "gemini-3.5-flash-lite"),
             key,
         });
     }
@@ -113,13 +113,15 @@ impl AiClient {
                 .header("x-goog-api-key", key)
                 .json(&json!({"contents": [{"role": "user", "parts": [{"text": prompt}]}]})),
             Style::OpenAi => {
-                self.http.post(format!("{base_url}/chat/completions")).bearer_auth(key).json(
-                    &json!({
-                        "model": model,
-                        "messages": [{"role": "user", "content": prompt}],
-                        "temperature": 0.7,
-                    }),
-                )
+                let mut body = json!({
+                    "model": model,
+                    "messages": [{"role": "user", "content": prompt}],
+                });
+                // MiniMax thinks as hard as it can unless told not to, for a minute at times.
+                if provider.name == "minimax" {
+                    body["reasoning_effort"] = json!("low");
+                }
+                self.http.post(format!("{base_url}/chat/completions")).bearer_auth(key).json(&body)
             }
         };
         let response = request.send().await.map_err(|e| e.without_url().to_string())?;
@@ -132,15 +134,31 @@ impl AiClient {
             Style::OpenAi => &body["choices"][0]["message"]["content"],
         };
         text.as_str()
-            .map(|text| text.trim().to_owned())
+            .map(|text| without_thoughts(text).to_owned())
             .filter(|text| !text.is_empty())
             .ok_or_else(|| "empty answer".to_owned())
+    }
+}
+
+/// Some models send what they thought first, between `<think>` and `</think>`.
+fn without_thoughts(text: &str) -> &str {
+    let text = text.trim();
+    match text.strip_prefix("<think>") {
+        Some(thoughts) => thoughts.split_once("</think>").map_or("", |(_, answer)| answer.trim()),
+        None => text,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn leaves_out_thoughts() {
+        assert_eq!(without_thoughts(" Hello. \n"), "Hello.");
+        assert_eq!(without_thoughts("<think>\nHm.\n</think>\n\nHello."), "Hello.");
+        assert_eq!(without_thoughts("<think>\nCut off"), "");
+    }
 
     fn names(vars: &[(&str, &str)]) -> Result<Vec<&'static str>, &'static str> {
         let get = |name: &str| {

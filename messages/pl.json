@@ -434,7 +434,7 @@
   "sector": "Sektor",
   "industry": "Branża",
   "index": "Indeks",
-  "allFilings": "Wszystkie raporty",
+  "allFilings": "Wszystkie",
   "annual": "Ostatni raport roczny",
   "quarterly": "Ostatni raport kwartalny",
   "fiscalYear": "Koniec roku obrotowego",
@@ -442,7 +442,7 @@
   "industryCode": "Kod branży (SIC)",
   "cik": "Numer spółki w SEC (CIK)",
   "none": "Brak danych",
-  "edgarDown": "EDGAR chwilowo nie odpowiada. Przycisk „Wszystkie raporty” otworzy je na sec.gov.",
+  "edgarDown": "EDGAR chwilowo nie odpowiada. Przycisk „Wszystkie” otworzy je na sec.gov.",
   "moreTitle": "Więcej z tego sektora"
  },
  "StockHeader": {

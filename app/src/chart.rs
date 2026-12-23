@@ -115,6 +115,8 @@ pub struct Chart {
     /// Milliseconds until the library wants to run again.
     due: Option<f64>,
     pub hovered: Option<usize>,
+    /// Whether the pointer was last seen over it.
+    pointed: bool,
     /// Where each pane starts, from the top.
     pub panes: Vec<f32>,
 }
@@ -148,6 +150,7 @@ impl Chart {
             scale: 1.0,
             due: None,
             hovered: None,
+            pointed: false,
             panes: vec![],
         })
     }
@@ -182,6 +185,7 @@ impl Chart {
                 self.run(&format!("app.size({}, {})", size.width.floor(), size.height.floor()));
             }
             Input::Pointer(kind, at) => {
+                self.pointed = kind != "leave";
                 self.run(&format!("host.pointer('{kind}', {}, {})", at.x, at.y));
             }
             Input::Wheel(at, by) => self.run(&format!(
@@ -510,7 +514,6 @@ struct Surface<'a, F> {
 #[derive(Default)]
 struct Pointer {
     held: bool,
-    inside: bool,
     clicked: Option<(Instant, Point)>,
 }
 
@@ -534,15 +537,14 @@ impl<Message, F: Fn(Input) -> Message> canvas::Program<Message> for Surface<'_, 
             }
             Event::Mouse(mouse::Event::CursorMoved { .. }) => {
                 if cursor.is_over(bounds) || state.held {
-                    state.inside = true;
                     send(Input::Pointer("move", at?))
-                } else if std::mem::take(&mut state.inside) {
+                } else if self.chart.pointed {
                     send(Input::Pointer("leave", Point::ORIGIN))
                 } else {
                     None
                 }
             }
-            Event::Mouse(mouse::Event::CursorLeft) if std::mem::take(&mut state.inside) => {
+            Event::Mouse(mouse::Event::CursorLeft) if self.chart.pointed => {
                 send(Input::Pointer("leave", Point::ORIGIN))
             }
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))

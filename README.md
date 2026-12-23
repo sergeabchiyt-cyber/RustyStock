@@ -32,14 +32,32 @@ The [Releases page](https://github.com/sergeabchiyt-cyber/RustyStock/releases) h
 
 ![The Windows app: Apple's price, chart with indicators and key figures](docs/app.webp)
 
-A native window with no browser inside: one file of about 21 MB that needs less than 100 MB of memory. Charts are drawn by TradingView's [Lightweight Charts](https://www.tradingview.com/lightweight-charts/). There is no account to make.
+A native window with no browser inside: one file of about 18 MB that needs less than 100 MB of memory. Charts are drawn by TradingView's [Lightweight Charts](https://www.tradingview.com/lightweight-charts/). There is no account to make.
 
-- **It has** the nine markets, heatmaps, stock pages with six indicators, news, watchlists and price alerts, in all three languages. It has no SEC filings or emails; the website does.
+- **It has** the nine markets, heatmaps, stock pages with six indicators, news, watchlists and price alerts, in all three languages.
 - **Alerts** are checked every minute while the app is open.
-- **Keys:** <kbd>Ctrl</kbd> <kbd>K</kbd> or <kbd>/</kbd> searches, <kbd>Ctrl</kbd> <kbd>1</kbd> to <kbd>4</kbd> change the page, <kbd>Alt</kbd> <kbd>←</kbd> goes back, and <kbd>F5</kbd> refreshes.
+- **Shortcuts:** <kbd>Ctrl</kbd> <kbd>K</kbd> or <kbd>/</kbd> searches, <kbd>Ctrl</kbd> <kbd>1</kbd> to <kbd>4</kbd> change the page, <kbd>Alt</kbd> <kbd>←</kbd> goes back, <kbd>F5</kbd> refreshes, and <kbd>Ctrl</kbd> <kbd>,</kbd> opens the API keys.
+- **Size:** it is laid out for 720p and 1080p screens, and shows everything larger in a large window. **A−** and **A+** at the bottom left, or <kbd>Ctrl</kbd> <kbd>−</kbd> and <kbd>Ctrl</kbd> <kbd>+</kbd>, change that; <kbd>Ctrl</kbd> <kbd>0</kbd> undoes it.
 - **Your lists and alerts** are in `%LOCALAPPDATA%\RustyStock`. If there is a `rustystock.db` beside the program, it uses that one instead.
 
-To build it, with the newest stable Rust: `cd app`, then `cargo build --release`.
+#### API keys
+
+The app works without any. **API keys**, at the bottom left, opens a window where you can add these:
+
+![The window for API keys](docs/keys.webp)
+
+| Service | What it adds |
+| --- | --- |
+| [Finnhub](https://finnhub.io/register) | For US stocks: prices, company figures and news from Finnhub instead of Yahoo Finance |
+| SEC filings (your email address, no key) | A card with the annual and quarterly reports of companies in the S&P 500 and the Nasdaq-100 |
+| [Adanos](https://adanos.org) | A card with what Reddit, X, the news and Polymarket say about a US stock |
+| [AlphAI](https://alphai.io) | News about US stocks, rated for relevance |
+| Email (any mail server, such as Gmail) | An email when an alert goes off |
+| [Gemini](https://aistudio.google.com/apikey), MiniMax, Siray, or anything that speaks OpenAI's format | A button that sums up the news in a few sentences |
+
+A key is checked with its service before it is saved, and works at once. Keys are kept in Windows Credential Manager, encrypted for your account, and each is only sent to its own service. On Linux and macOS they are in `keys.json` in the app's data folder, which only your account can read.
+
+To build the app, with the newest stable Rust: `cd app`, then `cargo build --release`.
 
 ### Build the website
 

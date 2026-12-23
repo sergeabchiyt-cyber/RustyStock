@@ -5,7 +5,10 @@
 mod art;
 mod chart;
 mod data;
+mod extras;
 mod heat;
+mod keys;
+mod panel;
 mod symbols;
 mod ta;
 mod theme;
@@ -15,16 +18,19 @@ mod words;
 use chart::{Bar, Chart, Line, Pane, Shown, Values};
 use chrono::{DateTime, Utc};
 use data::{Core, INDEX, Range, Refusal, Settings, Study, Wish};
+use extras::{Extra, Extras, Summary};
 use iced::{
-    Event, Size, Subscription, Task, event, keyboard,
+    Event, Point, Size, Subscription, Task, event, keyboard,
     keyboard::key::Named,
     time::{Duration, Instant},
     widget::{
-        operation::{focus, select_all, snap_to},
+        operation::{focus, focus_next, focus_previous, select_all, snap_to},
         scrollable::RelativeOffset,
     },
     window,
 };
+use keys::Keys;
+use panel::{Did, Panel};
 use rustystock::{
     db::{Alert, List},
     market::{Article, Company, Hit, Listing},
@@ -32,20 +38,24 @@ use rustystock::{
     messages::Lang,
     sma::Side,
 };
-use std::{collections::HashMap, path::PathBuf};
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::atomic::{AtomicU32, Ordering::Relaxed},
+};
 use words::say;
 
 /// Windows' own keeps most of what was freed, and the memory taken doubles with use.
 #[global_allocator]
 static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
-/// Runs what waits for the network. Two threads are plenty, however many the computer has.
+/// Runs what waits for the network. One thread is plenty: each keeps memory of its own.
 struct Waiting(tokio::runtime::Runtime);
 
 impl iced::Executor for Waiting {
     fn new() -> std::io::Result<Self> {
         let mut runtime = tokio::runtime::Builder::new_multi_thread();
-        runtime.worker_threads(2).max_blocking_threads(4).enable_all().build().map(Self)
+        runtime.worker_threads(1).max_blocking_threads(4).enable_all().build().map(Self)
     }
 
     fn spawn(&self, future: impl Future<Output = ()> + Send + 'static) {
@@ -124,9 +134,15 @@ pub struct App {
     pub lang: Lang,
     pub page: Page,
     back: Vec<Page>,
-    window: Option<window::Id>,
+    window: window::Id,
+    /// Of the page, in its own units: a larger zoom makes it smaller.
     pub size: Size,
+    zoom: f32,
+    /// The screen's pixels for each of the system's units.
+    scale: f32,
     focused: bool,
+    keys: Keys,
+    panel: Panel,
     /// By Yahoo's symbols.
     pub quotes: HashMap<String, Listing>,
     pub courses: HashMap<String, Vec<f64>>,
@@ -147,6 +163,7 @@ pub struct App {
     pub company: Option<Company>,
     pub news: Vec<Article>,
     news_of: String,
+    extras: Extras,
     pub news_loading: bool,
     pub tiles: Vec<heat::Group>,
     pub tile: Option<heat::Tile>,
@@ -160,7 +177,17 @@ pub enum Message {
     Chart(chart::Input),
     Frame,
     Window(window::Id, window::Event),
-    Key(Key),
+    /// How large the page really is, after everything on it changed size.
+    Sized(Size),
+    /// How large the screen is.
+    Screen(Size),
+    Key(window::Id, Key),
+    Zoom(Zoom),
+    /// Opens the window for the keys.
+    Keys,
+    Panel(Did),
+    Extra(String, Extra),
+    Summarize,
     Go(Page),
     Back,
     Market(usize),
@@ -184,7 +211,6 @@ pub enum Message {
     Checked(usize),
     Heat(heat::Did),
     Search(Option<i64>),
-    Typed(String),
     Query(String),
     Hits(String, Vec<Hit>),
     Pick(usize),
@@ -203,13 +229,39 @@ pub enum Message {
     Close,
     Changed(Result<(), Refusal>),
     Visit(String),
-    /// An alert went off.
-    Told(String),
+    Told(String, bool),
     Forget(u64),
     Nothing,
 }
 
 #[derive(Debug, Clone, Copy)]
+pub enum Zoom {
+    In,
+    Out,
+    /// Back to what suits the window.
+    Usual,
+}
+
+/// How large things can be.
+const ZOOMS: [f32; 6] = [0.85, 1.0, 1.15, 1.3, 1.5, 1.75];
+
+/// The narrowest and lowest page that still has room for everything.
+const LEAST: Size = Size::new(940.0, 600.0);
+
+/// How large to show things in a window of this size: larger on a full HD screen, where the
+/// usual size is small, and never so large that things no longer fit beside each other.
+fn zoom_for(window: Size, chosen: Option<f32>) -> f32 {
+    let usual = if window.width >= 2200.0 && window.height >= 1100.0 {
+        1.3
+    } else if window.width >= 1600.0 && window.height >= 800.0 {
+        1.15
+    } else {
+        1.0
+    };
+    chosen.unwrap_or(usual).min((window.width / LEAST.width).max(1.0))
+}
+
+#[derive(Debug, Clone)]
 pub enum Key {
     Search,
     Escape,
@@ -218,6 +270,12 @@ pub enum Key {
     Back,
     Refresh,
     Page(usize),
+    /// Letters from before the search field had the cursor.
+    Typed(String),
+    /// To the next field, or the one before.
+    Tab(bool),
+    Zoom(Zoom),
+    Keys,
 }
 
 /// The part that scrolls, to put it back at its top.
@@ -229,40 +287,71 @@ pub const FIELD: &str = "field";
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let folder = data::folder();
     let settings = data::settings(&folder);
+    let keys = keys::load(&folder);
     let opened = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     let (core, lang) = opened
-        .block_on(Core::open(&folder))
+        .block_on(Core::open(&folder, &keys))
         .map_err(|error| format!("{}: {error}", folder.display()))?;
 
-    let window = window::Settings {
-        size: Size::new(settings.width, settings.height),
-        min_size: Some(Size::new(940.0, 600.0)),
-        icon: window::icon::from_rgba(include_bytes!("../icon.rgba").to_vec(), 64, 64).ok(),
-        exit_on_close_request: false,
-        ..window::Settings::default()
-    };
-    let start = move || App::new(core.clone(), folder.clone(), settings.clone(), lang);
-    let mut app = iced::application(start, App::update, App::view)
+    let start =
+        move || App::new(core.clone(), folder.clone(), settings.clone(), keys.clone(), lang);
+    let mut app = iced::daemon(start, App::update, App::window)
         .title(App::title)
-        .theme(|_: &App| theme::theme())
+        .theme(|_: &App, _| theme::theme())
+        .scale_factor(|app: &App, _| app.zoom)
         .subscription(App::subscription)
         .executor::<Waiting>()
-        .default_font(theme::SANS)
-        .window(window);
+        .default_font(theme::SANS);
     for font in theme::FONTS {
         app = app.font(font);
     }
     Ok(app.run()?)
 }
 
+/// The zoom of the window about to open, in hundredths. What finds its place on the screen can
+/// carry nothing with it.
+static OPENING: AtomicU32 = AtomicU32::new(100);
+
+/// Opens a window of this size, in the units of a page with this zoom, amid the screen.
+fn open(size: Size, least: Size, zoom: f32) -> (window::Id, Task<window::Id>) {
+    OPENING.store((zoom * 100.0).round() as u32, Relaxed);
+    window::open(window::Settings {
+        size,
+        min_size: Some(least),
+        // `Centered` takes the size for the system's, and puts a larger page off the middle.
+        position: window::Position::SpecificWith(|page, screen| {
+            let zoom = OPENING.load(Relaxed) as f32 / 100.0;
+            let middle = |page: f32, screen: f32| ((screen - page * zoom) / 2.0).max(0.0);
+            Point::new(middle(page.width, screen.width), middle(page.height, screen.height))
+        }),
+        icon: window::icon::from_rgba(include_bytes!("../icon.rgba").to_vec(), 64, 64).ok(),
+        exit_on_close_request: false,
+        ..window::Settings::default()
+    })
+}
+
 impl App {
-    fn new(core: Core, folder: PathBuf, settings: Settings, lang: Lang) -> (Self, Task<Message>) {
+    fn new(
+        core: Core,
+        folder: PathBuf,
+        settings: Settings,
+        keys: Keys,
+        lang: Lang,
+    ) -> (Self, Task<Message>) {
+        let size = Size::new(settings.width, settings.height);
+        let zoom = zoom_for(size, settings.zoom);
+        let size = size * (1.0 / zoom);
+        let (window, opened) = open(size, LEAST, zoom);
         let mut app = Self {
             page: Page::Markets,
             back: vec![],
-            window: None,
-            size: Size::new(settings.width, settings.height),
+            window,
+            size,
+            zoom,
+            scale: 1.0,
             focused: true,
+            keys,
+            panel: Panel::new(),
             quotes: HashMap::new(),
             courses: HashMap::new(),
             courses_at: None,
@@ -281,6 +370,7 @@ impl App {
             company: None,
             news: vec![],
             news_of: String::new(),
+            extras: Extras::default(),
             news_loading: false,
             tiles: vec![],
             tile: None,
@@ -296,16 +386,25 @@ impl App {
             app.load_lists(),
             app.load_alerts(),
             app.arrive(),
-            window::latest().then(|id| match id {
-                Some(id) => window::scale_factor(id)
-                    .map(move |scale| Message::Window(id, window::Event::Rescaled(scale))),
-                None => Task::none(),
+            opened.then(|id| {
+                let scale = window::scale_factor(id)
+                    .map(move |scale| Message::Window(id, window::Event::Rescaled(scale)));
+                let screen = window::monitor_size(id)
+                    .map(|size| size.map_or(Message::Nothing, Message::Screen));
+                Task::batch([scale, screen])
             }),
         ]);
         (app, ready)
     }
 
-    fn title(&self) -> String {
+    fn window(&self, id: window::Id) -> iced::Element<'_, Message> {
+        if self.panel.window == Some(id) { self.panel() } else { self.view() }
+    }
+
+    fn title(&self, id: window::Id) -> String {
+        if self.panel.window == Some(id) {
+            return format!("{} · RustyStock", self.say("keys"));
+        }
         match &self.page {
             Page::Stock(stock) => format!("{} · RustyStock", stock.name),
             _ => "RustyStock".into(),
@@ -504,7 +603,21 @@ impl App {
         self.tile = None;
         self.draw_tiles();
         let top = snap_to(PAGE, RelativeOffset::START);
-        Task::batch([top, self.refresh(), self.load_chart(), self.load_news(), self.load_company()])
+        Task::batch([
+            top,
+            self.refresh(),
+            self.load_chart(),
+            self.load_news(),
+            self.load_company(),
+            self.load_extras(),
+        ])
+    }
+
+    /// The keys changed: asks again for what they have a say in.
+    fn use_keys(&mut self) -> Task<Message> {
+        self.core = self.core.with(&self.keys);
+        self.news_of.clear();
+        Task::batch([self.refresh(), self.load_news(), self.load_company(), self.load_extras()])
     }
 
     fn refresh(&mut self) -> Task<Message> {
@@ -526,7 +639,11 @@ impl App {
 
         let mut tasks = vec![self.load_courses(lines)];
         if !wanted.is_empty() {
-            tasks.push(Task::perform(self.core.clone().board(wanted), Message::Prices));
+            let open = match &self.page {
+                Page::Stock(stock) => Some(stock.symbol.clone()),
+                _ => None,
+            };
+            tasks.push(Task::perform(self.core.clone().board(wanted, open), Message::Prices));
         }
         let pause = if self.range().is_intraday() { 60 } else { 300 };
         if self.charted.of.is_some() && self.subject().is_some() && old(self.charted.at, pause) {
@@ -619,6 +736,7 @@ impl App {
         }
         self.news_of.clone_from(&of);
         self.news.clear();
+        self.extras.summary = Summary::None;
         self.news_loading = true;
         Task::perform(self.core.clone().news(symbol, searches), move |news| {
             Message::News(of.clone(), news)
@@ -780,7 +898,23 @@ impl App {
             Message::Chart(input) => self.chart.input(input),
             Message::Frame => self.chart.tick(),
             Message::Window(id, event) => return self.on_window(id, event),
-            Message::Key(key) => return self.on_key(key),
+            Message::Sized(size) => {
+                let before = self.zoom;
+                self.fit(size);
+                return self.fit_again(before);
+            }
+            Message::Screen(screen) => {
+                // With a taskbar and a title it wouldn't all be on the screen.
+                if self.size.width > screen.width || self.size.height > screen.height - 80.0 {
+                    return window::maximize(self.window, true);
+                }
+            }
+            Message::Key(id, key) => return self.on_key(id, key),
+            Message::Zoom(zoom) => return self.set_zoom(zoom),
+            Message::Keys => return self.open_keys(),
+            Message::Panel(did) => return self.on_panel(did),
+            Message::Extra(of, extra) => self.on_extra(&of, extra),
+            Message::Summarize => return self.summarize(),
             Message::Go(page) => return self.go(page),
             Message::Back => {
                 self.dialog = None;
@@ -823,6 +957,7 @@ impl App {
             }
             Message::Lang(lang) => {
                 self.lang = lang;
+                self.extras.summary = Summary::None;
                 self.draw_chart(true);
                 self.draw_tiles();
                 return Task::perform(self.core.clone().set_lang(lang), |()| Message::Nothing);
@@ -908,12 +1043,6 @@ impl App {
                     into,
                 });
                 return focus(FIELD);
-            }
-            // Letters from before the field had the cursor.
-            Message::Typed(text) => {
-                if let Some(Dialog::Search { query, .. }) = &self.dialog {
-                    return self.update(Message::Query(format!("{query}{text}")));
-                }
             }
             Message::Query(text) => {
                 let Some(Dialog::Search { query, busy, .. }) = &mut self.dialog else {
@@ -1050,7 +1179,7 @@ impl App {
                     eprintln!("could not open {url}: {error}");
                 }
             }
-            Message::Told(text) => return self.tell(text, true),
+            Message::Told(text, good) => return self.tell(text, good),
             Message::Forget(id) => {
                 if self.notice.as_ref().is_some_and(|(shown, ..)| *shown == id) {
                     self.notice = None;
@@ -1080,62 +1209,138 @@ impl App {
         self.lang.f(problem, &[("max", most.into()), ("name", name.into())])
     }
 
-    /// Alerts went off: say which, and light up the taskbar when the window isn't in front.
+    /// Alerts went off: say which, email them, and light up the taskbar when the window isn't in
+    /// front.
     fn went_off(&mut self) -> Task<Message> {
-        let core = self.core.clone();
+        let (core, lang) = (self.core.clone(), self.lang);
         let known: Vec<i64> = self
             .alerts
             .iter()
             .filter(|alert| alert.triggered.is_some())
             .map(|alert| alert.id)
             .collect();
-        let latest = Task::perform(core.alerts(), move |alerts| {
-            let new =
-                alerts.iter().find(|alert| alert.triggered.is_some() && !known.contains(&alert.id));
-            (new.map(|alert| alert.symbol.clone()), alerts)
+        let told = Task::future(core.clone().alerts()).then(move |alerts| {
+            let new = |alert: &&Alert| alert.triggered.is_some() && !known.contains(&alert.id);
+            let new: Vec<Alert> = alerts.iter().filter(new).cloned().collect();
+            let list = Task::done(Message::Alerts(alerts));
+            let Some(first) = new.first() else { return list };
+            let text = |key| say(lang, key).replace("{symbol}", symbols::short(&first.symbol));
+            let (good, bad) = (text("wentOff"), text("notMailed"));
+            let mail = Task::perform(core.clone().write_home(new, lang), move |sent| {
+                if sent { Message::Nothing } else { Message::Told(bad.clone(), false) }
+            });
+            Task::batch([list, Task::done(Message::Told(good, true)), mail])
         });
-        let lang = self.lang;
-        let told = latest.then(move |(symbol, alerts)| {
-            let text = symbol
-                .map(|symbol| say(lang, "wentOff").replace("{symbol}", symbols::short(&symbol)));
-            let tell = text.map_or_else(Task::none, |text| Task::done(Message::Told(text)));
-            Task::batch([Task::done(Message::Alerts(alerts)), tell])
-        });
-        match self.window.filter(|_| !self.focused) {
-            Some(id) => {
-                let urgent = Some(window::UserAttention::Critical);
-                Task::batch([told, window::request_user_attention(id, urgent)])
-            }
-            None => told,
+        if self.focused {
+            return told;
         }
+        let urgent = Some(window::UserAttention::Critical);
+        Task::batch([told, window::request_user_attention(self.window, urgent)])
+    }
+
+    // ---- windows ----
+
+    /// Takes the size of the page, and shows things as large as suits it.
+    fn fit(&mut self, size: Size) {
+        // A minimized window can report no size at all.
+        if size.width < 1.0 || size.height < 1.0 {
+            return;
+        }
+        let window = size * self.zoom;
+        self.zoom = zoom_for(window, self.settings.zoom);
+        self.size = window * (1.0 / self.zoom);
+        self.chart.set_scale(self.scale * self.zoom);
+    }
+
+    /// After a change of zoom, asks how large the page is now: a size on its way could still have
+    /// been in the old units.
+    fn fit_again(&self, before: f32) -> Task<Message> {
+        if self.zoom == before {
+            return Task::none();
+        }
+        let window = self.window;
+        Task::done(()).then(move |()| window::size(window)).map(Message::Sized)
+    }
+
+    fn set_zoom(&mut self, zoom: Zoom) -> Task<Message> {
+        let now = self.zoom;
+        self.settings.zoom = match zoom {
+            Zoom::In => ZOOMS.into_iter().find(|step| *step > now + 0.01).or(Some(now)),
+            Zoom::Out => ZOOMS.into_iter().rev().find(|step| *step < now - 0.01).or(Some(now)),
+            Zoom::Usual => None,
+        };
+        self.fit(self.size);
+        self.save();
+        self.fit_again(now)
+    }
+
+    fn open_keys(&mut self) -> Task<Message> {
+        self.dialog = None;
+        if let Some(id) = self.panel.window {
+            return Task::batch([window::minimize(id, false), window::gain_focus(id)]);
+        }
+        // No larger than the window it comes from, which is known to fit on the screen.
+        let size = |(width, height): (f32, f32)| {
+            Size::new(width.min(self.size.width * 0.95), height.min(self.size.height * 0.95))
+        };
+        let (id, opened) = open(size(panel::SIZE), size(panel::LEAST) * self.zoom, self.zoom);
+        self.panel.window = Some(id);
+        self.panel.fill(&self.keys);
+        opened.map(|_| Message::Nothing).chain(self.panel.begin())
     }
 
     fn on_window(&mut self, id: window::Id, event: window::Event) -> Task<Message> {
-        self.window = Some(id);
+        let before = self.zoom;
         match event {
-            window::Event::Opened { size, .. } | window::Event::Resized(size) => self.size = size,
-            window::Event::Rescaled(scale) => self.chart.set_scale(scale),
             window::Event::Focused => {
                 self.focused = true;
                 return self.refresh();
             }
             window::Event::Unfocused => self.focused = false,
+            // The rest is about the window of the keys, or an earlier one of them.
+            window::Event::CloseRequested if id != self.window => return window::close(id),
+            window::Event::Closed if self.panel.window == Some(id) => self.panel.forget(),
+            _ if id != self.window => {}
+            window::Event::Opened { size, .. } | window::Event::Resized(size) => {
+                self.fit(size);
+                return self.fit_again(before);
+            }
+            window::Event::Rescaled(scale) => {
+                self.scale = scale;
+                self.chart.set_scale(self.scale * self.zoom);
+            }
             window::Event::CloseRequested => {
-                // A minimized window can report no size at all.
-                if self.size.width >= 940.0 && self.size.height >= 600.0 {
-                    (self.settings.width, self.settings.height) =
-                        (self.size.width, self.size.height);
+                let size = self.size * self.zoom;
+                if size.width >= LEAST.width && size.height >= LEAST.height {
+                    (self.settings.width, self.settings.height) = (size.width, size.height);
                 }
                 self.save();
-                return window::close(id);
+                return iced::exit();
             }
             _ => {}
         }
         Task::none()
     }
 
-    fn on_key(&mut self, key: Key) -> Task<Message> {
+    fn on_key(&mut self, id: window::Id, key: Key) -> Task<Message> {
+        if id != self.window {
+            return match key {
+                Key::Escape => window::close(id),
+                Key::Tab(true) => focus_next(),
+                Key::Tab(false) => focus_previous(),
+                Key::Zoom(zoom) => self.set_zoom(zoom),
+                _ => Task::none(),
+            };
+        }
         match key {
+            Key::Tab(_) => {}
+            Key::Zoom(zoom) => return self.set_zoom(zoom),
+            Key::Keys => return self.open_keys(),
+            Key::Typed(text) => {
+                if let Some(Dialog::Search { query, .. }) = &self.dialog {
+                    return self.update(Message::Query(format!("{query}{text}")));
+                }
+            }
             Key::Search => return self.update(Message::Search(None)),
             Key::Escape => self.dialog = None,
             Key::Up | Key::Down => {
@@ -1172,16 +1377,21 @@ fn hear(event: Event, status: event::Status, id: window::Id) -> Option<Message> 
         Event::Window(window::Event::RedrawRequested(_)) => None,
         Event::Window(event) => Some(Message::Window(id, event)),
         Event::Mouse(iced::mouse::Event::ButtonPressed(iced::mouse::Button::Back)) => {
-            Some(Message::Back)
+            Some(Message::Key(id, Key::Back))
         }
         Event::Keyboard(keyboard::Event::KeyPressed {
             key, physical_key, modifiers, text, ..
         }) => {
             // By where the key is, or Ctrl+K is not to be had on an Arabic keyboard.
             let letter = key.to_latin(physical_key).filter(|_| modifiers.command());
-            Some(Message::Key(match key.as_ref() {
+            let key = match key.as_ref() {
                 _ if letter == Some('k') => Key::Search,
                 _ if letter == Some('r') => Key::Refresh,
+                keyboard::Key::Character("+" | "=") if modifiers.command() => Key::Zoom(Zoom::In),
+                keyboard::Key::Character("-") if modifiers.command() => Key::Zoom(Zoom::Out),
+                keyboard::Key::Character("0") if modifiers.command() => Key::Zoom(Zoom::Usual),
+                keyboard::Key::Character(",") if modifiers.command() => Key::Keys,
+                keyboard::Key::Named(Named::Tab) => Key::Tab(!modifiers.shift()),
                 keyboard::Key::Named(Named::Escape) => Key::Escape,
                 keyboard::Key::Named(Named::ArrowUp) => Key::Up,
                 keyboard::Key::Named(Named::ArrowDown) => Key::Down,
@@ -1196,9 +1406,10 @@ fn hear(event: Event, status: event::Status, id: window::Id) -> Option<Message> 
                 _ if typing || modifiers.command() || modifiers.alt() => return None,
                 _ => {
                     let text = text.filter(|text| !text.contains(char::is_control))?;
-                    return Some(Message::Typed(text.to_string()));
+                    Key::Typed(text.to_string())
                 }
-            }))
+            };
+            Some(Message::Key(id, key))
         }
         _ => None,
     }
