@@ -1,0 +1,54 @@
+[package]
+name = "rustystock"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Self-hosted market dashboard: charts, watchlists and price alerts in a single Rust binary"
+license = "AGPL-3.0-only"
+# Shown as the "Source code" link on every page. SOURCE_URL overrides it.
+#repository = "https://github.com/YOUR-USERNAME/RustyStock"
+readme = "README.md"
+keywords = ["stocks", "finance", "self-hosted", "axum", "dashboard"]
+categories = ["web-programming::http-server", "finance"]
+
+[dependencies]
+argon2 = "0.5"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "form", "query"] }
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+chrono-tz = "0.10"
+dotenvy = "0.15"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+hex = "0.4"
+lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1-rustls-tls"] }
+maud = { version = "0.27", features = ["axum"] }
+percent-encoding = "2"
+rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "gzip", "cookies", "http2"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
+tower-http = { version = "0.6", features = ["compression-gzip", "trace", "timeout", "limit"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+
+[lints.rust]
+unsafe_code = "forbid"
