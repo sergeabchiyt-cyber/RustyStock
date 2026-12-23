@@ -70,6 +70,11 @@ impl Lang {
         format(self, self.t(key), args)
     }
 
+    /// The same for a key that is only known when the program runs.
+    pub fn say(self, key: &str, args: &[(&str, Arg)]) -> Option<String> {
+        self.find(key).map(|text| format(self, text, args))
+    }
+
     /// A message with tags in it. `tag` gets the name of each one and the text inside.
     pub fn rich(
         self,

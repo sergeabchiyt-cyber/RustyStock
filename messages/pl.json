@@ -629,7 +629,8 @@
   "createdAndAdded": "Utworzono listę „{list}” i dodano {symbol}",
   "retryHint": "Lista „{list}” została utworzona — kliknij przycisk jeszcze raz, żeby ponowić dodanie {symbol}.",
   "retryAdd": "Ponów dodanie",
-  "createAndAdd": "Utwórz i dodaj"
+  "createAndAdd": "Utwórz i dodaj",
+  "deleted": "Usunięto listę „{list}”"
  },
  "Unsubscribe": {
   "title": "Wyłączyć tygodniowe podsumowanie?",

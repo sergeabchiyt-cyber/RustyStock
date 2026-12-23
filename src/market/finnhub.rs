@@ -54,6 +54,9 @@ pub struct Article {
     pub url: String,
     #[serde(default)]
     pub datetime: i64,
+    /// The company it was found under. Empty for the market's own news.
+    #[serde(skip)]
+    pub related: String,
 }
 
 impl Article {
@@ -249,6 +252,7 @@ mod tests {
             source: String::new(),
             url: url.into(),
             datetime: 1,
+            related: String::new(),
         };
         assert!(article("https://a.example").complete());
         assert!(!article("javascript:alert(1)").complete());

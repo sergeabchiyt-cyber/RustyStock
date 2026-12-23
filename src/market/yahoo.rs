@@ -275,6 +275,7 @@ fn parse_news(body: &Value) -> Vec<Article> {
                 source: text(&row["publisher"]).unwrap_or_default(),
                 url: text(&row["link"]).filter(|url| url.starts_with("https://"))?,
                 datetime: row["providerPublishTime"].as_i64()?,
+                related: String::new(),
             })
         })
         .collect()

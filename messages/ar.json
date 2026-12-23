@@ -629,7 +629,8 @@
   "createdAndAdded": "أُنشئت «{list}» وأُضيف إليها {symbol}",
   "retryHint": "أُنشئت «{list}»، اضغط الزر مرة أخرى لإعادة محاولة إضافة {symbol}.",
   "retryAdd": "أعد المحاولة",
-  "createAndAdd": "أنشئ وأضف"
+  "createAndAdd": "أنشئ وأضف",
+  "deleted": "حُذفت القائمة «{list}»"
  },
  "Unsubscribe": {
   "title": "إيقاف الملخص الأسبوعي؟",

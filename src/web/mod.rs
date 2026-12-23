@@ -1,21 +1,26 @@
 //! HTTP: routes, request context, and the checks every request goes through.
 
 mod account;
-mod alerts;
 mod api;
 mod assets;
+mod compare;
+mod companies;
+mod dashboard;
+mod icons;
+mod info;
 mod landing;
-mod layout;
-mod markets;
+mod profile;
+mod shell;
+mod site;
 mod stock;
+mod ui;
 mod watchlist;
 
 use crate::{
     AppState, auth,
-    db::{Condition, DbError, User},
-    format,
-    i18n::{Lang, Msg, m},
-    market::MarketError,
+    db::{DbError, User},
+    messages::{Arg, Lang},
+    next_path::{safe_next, with_next},
 };
 use axum::{
     Json, Router,
@@ -30,6 +35,7 @@ use axum::{
     routing::{get, post},
 };
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+use serde_json::{Map, Value, json};
 use std::{convert::Infallible, net::SocketAddr, sync::Arc, time::Duration};
 use tower_http::{
     compression::CompressionLayer, limit::RequestBodyLimitLayer, timeout::TimeoutLayer,
@@ -40,19 +46,25 @@ pub type App = Arc<AppState>;
 
 pub fn router(app: App) -> Router {
     Router::new()
-        .route("/", get(landing::home))
-        .route("/markets", get(markets::current))
-        .route("/markets/{id}", get(markets::show))
-        .route("/companies", get(markets::companies))
+        // The signed-in app
+        .route("/dashboard", get(dashboard::show))
         .route("/stocks/{symbol}", get(stock::show))
         .route("/watchlist", get(watchlist::show))
-        .route("/lists", post(watchlist::create))
-        .route("/lists/{id}/rename", post(watchlist::rename))
-        .route("/lists/{id}/delete", post(watchlist::delete))
-        .route("/items/add", post(watchlist::add_item))
-        .route("/items/remove", post(watchlist::remove_item))
-        .route("/alerts", get(alerts::show).post(alerts::create))
-        .route("/alerts/{id}/delete", post(alerts::delete))
+        .route("/watchlist/add", post(watchlist::add))
+        .route("/watchlist/remove", post(watchlist::remove))
+        .route("/lists", post(watchlist::create_list))
+        .route("/lists/{id}/delete", post(watchlist::delete_list))
+        .route("/alerts", post(watchlist::create_alert))
+        .route("/alerts/{id}/delete", post(watchlist::delete_alert))
+        .route("/profile", get(profile::show).post(profile::save))
+        .route("/profile/password", post(profile::change_password))
+        .route("/profile/digest", post(profile::save_digest))
+        .route("/profile/delete", post(profile::delete))
+        .route("/open", get(stock::open))
+        .route("/api/quotes", get(api::quotes))
+        .route("/api/search", get(api::search))
+        .route("/api/markets", get(api::markets))
+        // Accounts
         .route("/sign-in", get(account::sign_in_page).post(account::sign_in))
         .route("/sign-up", get(account::sign_up_page).post(account::sign_up))
         .route("/sign-out", post(account::sign_out))
@@ -60,17 +72,20 @@ pub fn router(app: App) -> Router {
         .route("/reset-password", get(account::reset_page).post(account::reset))
         .route("/auth/{provider}", get(account::oauth_start))
         .route("/auth/{provider}/callback", get(account::oauth_callback))
-        .route("/account", get(account::profile_page).post(account::save_profile))
-        .route("/account/password", post(account::change_password))
-        .route("/account/sessions", post(account::end_other_sessions))
-        .route("/account/delete", post(account::delete_account))
         .route("/unsubscribe", get(account::unsubscribe_page).post(account::unsubscribe))
-        .route("/preferences", post(account::preferences))
-        .route("/api", get(api::docs))
-        .route("/api/quotes", get(api::quotes))
-        .route("/api/candles/{symbol}", get(api::candles))
-        .route("/api/search", get(api::search))
-        .fallback(layout::not_found)
+        .route("/language", post(account::set_language))
+        // The public pages
+        .route("/", get(landing::home))
+        .route("/s", get(companies::directory))
+        .route("/s/{symbol}", get(companies::company))
+        .route("/compare", get(compare::index))
+        .route("/compare/{slug}", get(compare::guide))
+        .route("/about", get(info::about))
+        .route("/help", get(info::help))
+        .route("/api-docs", get(info::api_docs))
+        .route("/robots.txt", get(info::robots))
+        .route("/sitemap.xml", get(info::sitemap))
+        .fallback(site::not_found)
         .layer(middleware::from_fn_with_state(app.clone(), guard))
         // Everything above this line is counted and may need a session. These never do.
         .route("/license", get(async || include_str!("../../LICENSE")))
@@ -122,16 +137,12 @@ fn client_ip(app: &App, headers: &HeaderMap, extensions: &axum::http::Extensions
         .map_or_else(|| "local".into(), |info| info.0.ip().to_string())
 }
 
-const OPEN_WITHOUT_LOGIN: [&str; 6] =
-    ["/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/unsubscribe", "/preferences"];
-
 async fn guard(State(app): State<App>, request: Request, next: Next) -> Response {
     let (mut parts, body) = request.into_parts();
-    let path = parts.uri.path().to_owned();
     // Mail apps post one-click unsubscribes themselves; the token in the link is the proof.
     if parts.method != Method::GET
         && parts.method != Method::HEAD
-        && path != "/unsubscribe"
+        && parts.uri.path() != "/unsubscribe"
         && !same_origin(&parts.headers)
     {
         return (StatusCode::FORBIDDEN, "This request came from another site.").into_response();
@@ -146,28 +157,26 @@ async fn guard(State(app): State<App>, request: Request, next: Next) -> Response
             .into_response();
     }
     let ctx = Ctx::read(&mut parts, &app, ip).await;
-    if app.config.require_login
-        && ctx.user.is_none()
-        && !OPEN_WITHOUT_LOGIN.contains(&path.as_str())
-        && !path.starts_with("/auth/")
-    {
-        return if path.starts_with("/api/") {
-            api::problem(StatusCode::UNAUTHORIZED, "sign in first")
-        } else {
-            ctx.ask_to_sign_in()
-        };
-    }
+    let had_flash = ctx.flash.is_some();
     parts.extensions.insert(ctx);
-    next.run(Request::from_parts(parts, body)).await
+    let mut response = next.run(Request::from_parts(parts, body)).await;
+    // A message is shown on the next page, and only there.
+    let kind = header_text(response.headers(), &header::CONTENT_TYPE).unwrap_or("");
+    if had_flash && kind.starts_with("text/html") {
+        add_cookie(&mut response, set_cookie(&app, FLASH, "", 0));
+    }
+    response
 }
 
 async fn security_headers(State(app): State<App>, request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     let frames = if app.config.allow_embed { "*" } else { "'none'" };
+    // TradingView's embeds are a script that adds a frame, and a style for its own caption.
     let policy = format!(
-        "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; \
-         img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; \
-         frame-ancestors {frames}"
+        "default-src 'none'; script-src 'self' https://s3.tradingview.com; \
+         style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; \
+         connect-src 'self'; frame-src https://www.tradingview-widget.com \
+         https://s.tradingview.com; form-action 'self'; base-uri 'none'; frame-ancestors {frames}"
     );
     let headers = response.headers_mut();
     let mut set = |name: &'static str, value: &str| {
@@ -190,53 +199,63 @@ async fn security_headers(State(app): State<App>, request: Request, next: Next) 
 
 // ---- request context ----
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Theme {
-    #[default]
-    Auto,
-    Light,
-    Dark,
-}
-
-impl Theme {
-    pub fn parse(id: &str) -> Option<Self> {
-        match id {
-            "auto" => Some(Self::Auto),
-            "light" => Some(Self::Light),
-            "dark" => Some(Self::Dark),
-            _ => None,
-        }
-    }
-
-    pub fn id(self) -> &'static str {
-        match self {
-            Self::Auto => "auto",
-            Self::Light => "light",
-            Self::Dark => "dark",
-        }
-    }
-}
-
 /// Who is asking, and how they want to see it.
 #[derive(Clone)]
 pub struct Ctx {
     pub app: App,
     pub user: Option<User>,
     pub session: Option<String>,
-    pub unseen_alerts: u32,
     pub lang: Lang,
-    pub theme: Theme,
     pub ip: String,
+    pub path: String,
     /// The path and query being viewed, to come back to.
     pub here: String,
     pub flash: Option<Flash>,
     pub wants_json: bool,
 }
 
-#[derive(Clone, Copy)]
+/// A message shown once, on the page that follows a form. It travels in a cookie as the key of its
+/// text and the names that go into it.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Flash {
-    pub text: Msg,
+    key: String,
+    args: Map<String, Value>,
     pub bad: bool,
+}
+
+const FLASH: &str = "flash";
+
+impl Flash {
+    pub fn good<const N: usize>(key: &str, args: [(&str, Value); N]) -> Self {
+        let args = args.into_iter().map(|(name, value)| (name.to_owned(), value)).collect();
+        Self { key: key.to_owned(), args, bad: false }
+    }
+
+    pub fn bad<const N: usize>(key: &str, args: [(&str, Value); N]) -> Self {
+        Self { bad: true, ..Self::good(key, args) }
+    }
+
+    pub fn text(&self, lang: Lang) -> Option<String> {
+        let args: Vec<(&str, Arg)> = self
+            .args
+            .iter()
+            .filter_map(|(name, value)| {
+                let value = value.as_i64().map(Arg::from).or_else(|| value.as_str().map(Arg::from));
+                Some((name.as_str(), value?))
+            })
+            .collect();
+        lang.say(&self.key, &args)
+    }
+
+    fn pack(&self) -> String {
+        encode(&json!([self.key, self.args, self.bad]).to_string())
+    }
+
+    fn unpack(cookie: &str) -> Option<Self> {
+        let text = percent_decode_str(cookie).decode_utf8().ok()?;
+        let (key, args, bad) = serde_json::from_str(&text).ok()?;
+        Some(Self { key, args, bad })
+    }
 }
 
 pub fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
@@ -250,81 +269,51 @@ pub fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
         .map(|(_, value)| value)
 }
 
-/// Messages shown once after a redirect, named in the `m` query parameter.
-fn flash(code: &str) -> Option<Flash> {
-    let (text, bad) = match code {
-        "saved" => (m::FLASH_SAVED, false),
-        "added" => (m::FLASH_ADDED, false),
-        "removed" => (m::FLASH_REMOVED, false),
-        "alert" => (m::FLASH_ALERT, false),
-        "password" => (m::FLASH_PASSWORD, false),
-        "sessions" => (m::FLASH_SESSIONS, false),
-        "deleted" => (m::FLASH_DELETED, false),
-        "full" => (m::FLASH_FULL, true),
-        "lists-full" => (m::FLASH_LISTS_FULL, true),
-        "alerts-full" => (m::FLASH_ALERTS_FULL, true),
-        "same-name" => (m::FLASH_SAME_NAME, true),
-        "no-name" => (m::FLASH_NO_NAME, true),
-        "unknown" => (m::FLASH_UNKNOWN, true),
-        "missing" => (m::FLASH_MISSING, true),
-        "oauth" => (m::FLASH_OAUTH, true),
-        "no-email" => (m::FLASH_NO_EMAIL, true),
-        "closed" => (m::SIGNUPS_CLOSED, true),
-        _ => return None,
-    };
-    Some(Flash { text, bad })
-}
-
 impl Ctx {
     async fn read(parts: &mut Parts, app: &App, ip: String) -> Self {
         let headers = &parts.headers;
         let session = cookie(headers, "session").map(auth::fingerprint);
-        let found = match session.clone() {
+        let user = match session.clone() {
             None => None,
             Some(hash) => app.db.session_user(hash).await.unwrap_or_else(|error| {
                 tracing::error!(%error, "can't read the session");
                 None
             }),
         };
-        let (user, unseen_alerts) = found.map_or((None, 0), |(user, unseen)| (Some(user), unseen));
         let accept = |name| header_text(headers, name).unwrap_or("");
         let lang = user
             .as_ref()
             .map(|user| user.lang)
             .or_else(|| cookie(headers, "lang").and_then(Lang::parse))
-            .unwrap_or_else(|| Lang::from_accept_language(accept(&header::ACCEPT_LANGUAGE)));
-        let query = parts.uri.query().unwrap_or("");
-        let message = query.split('&').find_map(|pair| pair.strip_prefix("m="));
-        let rest: Vec<&str> =
-            query.split('&').filter(|pair| !pair.is_empty() && !pair.starts_with("m=")).collect();
-        let mut here = parts.uri.path().to_owned();
-        if !rest.is_empty() {
-            here = format!("{here}?{}", rest.join("&"));
-        }
+            .or_else(|| Lang::from_accept(accept(&header::ACCEPT_LANGUAGE)))
+            .unwrap_or(Lang::En);
+        let path = parts.uri.path().to_owned();
         Self {
             session: user.is_some().then_some(session).flatten(),
             user,
-            unseen_alerts,
             lang,
-            theme: cookie(headers, "theme").and_then(Theme::parse).unwrap_or_default(),
             ip,
-            here,
-            flash: message.and_then(flash),
+            here: parts.uri.path_and_query().map_or_else(|| path.clone(), ToString::to_string),
+            path,
+            flash: cookie(headers, FLASH).and_then(Flash::unpack),
             wants_json: accept(&header::ACCEPT).starts_with("application/json"),
             app: app.clone(),
         }
     }
 
-    pub fn t(&self, message: Msg) -> &'static str {
-        self.lang.t(message)
+    pub fn t(&self, key: &'static str) -> &'static str {
+        self.lang.t(key)
+    }
+
+    pub fn f(&self, key: &'static str, args: &[(&str, Arg)]) -> String {
+        self.lang.f(key, args)
     }
 
     fn ask_to_sign_in(&self) -> Response {
         if self.wants_json {
-            return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({"error": "sign in first"})))
-                .into_response();
+            return problem(StatusCode::UNAUTHORIZED, "sign in first");
         }
-        Redirect::to(&format!("/sign-in?next={}", encode(&self.here))).into_response()
+        Redirect::to(&with_next("/sign-in", Some(&self.here))).into_response()
     }
 }
 
@@ -358,52 +347,27 @@ impl<S: Sync> FromRequestParts<S> for SignedIn {
     }
 }
 
-// ---- errors ----
+// ---- answers ----
 
-pub enum AppError {
-    Market(MarketError),
-    Db(DbError),
-}
-
-impl From<MarketError> for AppError {
-    fn from(error: MarketError) -> Self {
-        Self::Market(error)
-    }
-}
+pub struct AppError(DbError);
 
 impl From<DbError> for AppError {
     fn from(error: DbError) -> Self {
-        Self::Db(error)
+        Self(error)
     }
 }
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
-        match self {
-            Self::Market(MarketError::NotFound) => {
-                (StatusCode::NOT_FOUND, "No such symbol.").into_response()
-            }
-            Self::Market(error) => {
-                tracing::warn!(%error);
-                (
-                    StatusCode::BAD_GATEWAY,
-                    "The market data provider isn't answering. Try again in a minute.",
-                )
-                    .into_response()
-            }
-            Self::Db(error) => {
-                tracing::error!(%error);
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "Something went wrong on the server. The details are in its log.",
-                )
-                    .into_response()
-            }
-        }
+        tracing::error!(error = %self.0);
+        let text = "Something went wrong on the server. The details are in its log.";
+        (StatusCode::INTERNAL_SERVER_ERROR, text).into_response()
     }
 }
 
-// ---- helpers ----
+pub fn problem(status: StatusCode, message: &str) -> Response {
+    (status, Json(json!({ "error": message }))).into_response()
+}
 
 const QUERY_SAFE: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'.').remove(b'_').remove(b'/');
 
@@ -411,81 +375,31 @@ pub fn encode(text: &str) -> String {
     utf8_percent_encode(text, QUERY_SAFE).to_string()
 }
 
-pub fn stock_url(symbol: &str) -> String {
-    format!("/stocks/{}", encode(symbol))
-}
-
-/// Only ever redirect within this site. `//host` and `/\host` would leave it.
-fn safe_next(raw: Option<&str>) -> String {
-    raw.filter(|path| {
-        path.starts_with('/')
-            && !path[1..].starts_with(['/', '\\'])
-            && !path.chars().any(char::is_control)
-            && percent_decode_str(path).decode_utf8().is_ok()
-    })
-    .unwrap_or("/markets")
-    .to_owned()
-}
-
-fn with_message(path: &str, code: &str) -> String {
-    let joint = if path.contains('?') { '&' } else { '?' };
-    format!("{path}{joint}m={code}")
-}
-
-/// A cookie for this site. With `ALLOW_EMBED` on it also has to work inside a frame,
+/// A cookie that scripts can't read. With `ALLOW_EMBED` on it also has to work inside a frame,
 /// which browsers only allow for partitioned `SameSite=None` cookies.
-fn set_cookie(
-    app: &App,
-    name: &str,
-    value: &str,
-    max_age: i64,
-    script_free: bool,
-) -> (HeaderName, String) {
+pub fn set_cookie(app: &App, name: &str, value: &str, max_age: i64) -> String {
     let same_site = if app.config.allow_embed { "None; Partitioned" } else { "Lax" };
     let secure = if app.config.secure_cookies() { "; Secure" } else { "" };
-    let http_only = if script_free { "; HttpOnly" } else { "" };
-    let cookie = format!(
-        "{name}={value}; Path=/; Max-Age={max_age}; SameSite={same_site}{secure}{http_only}"
-    );
-    (header::SET_COOKIE, cookie)
+    format!("{name}={value}; Path=/; Max-Age={max_age}; SameSite={same_site}{secure}; HttpOnly")
 }
 
-/// Goes back to where the form was, with a message to show there. Scripts get JSON.
-fn done(ctx: &Ctx, next: Option<&str>, code: &str) -> Response {
-    if ctx.wants_json {
-        let flash = flash(code);
-        let bad = flash.is_some_and(|f| f.bad);
-        let status = if bad { StatusCode::CONFLICT } else { StatusCode::OK };
-        let text = flash.map_or("", |f| ctx.t(f.text));
-        return (status, Json(serde_json::json!({"ok": !bad, "message": text}))).into_response();
+pub fn add_cookie(response: &mut Response, cookie: String) {
+    if let Ok(cookie) = cookie.parse() {
+        response.headers_mut().append(header::SET_COOKIE, cookie);
     }
-    Redirect::to(&with_message(&safe_next(next), code)).into_response()
 }
 
-pub fn describe_condition(lang: Lang, condition: Condition, decimals: u8) -> String {
-    match condition {
-        Condition::Above(target) => {
-            lang.t(m::COND_ABOVE).replace("{}", &format::number(lang, target, decimals))
-        }
-        Condition::Below(target) => {
-            lang.t(m::COND_BELOW).replace("{}", &format::number(lang, target, decimals))
-        }
-        Condition::Average(period) => lang.t(m::COND_AVERAGE).replace("{}", &period.to_string()),
-    }
+/// Goes to one of the app's pages, or home when `to` isn't one, with a message to show there.
+pub fn done(ctx: &Ctx, to: &str, flash: Flash) -> Response {
+    let to = safe_next(to).unwrap_or_else(|| "/dashboard".into());
+    let mut response = Redirect::to(&to).into_response();
+    add_cookie(&mut response, set_cookie(&ctx.app, FLASH, &flash.pack(), 60));
+    response
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn redirects_stay_on_this_site() {
-        assert_eq!(safe_next(Some("/stocks/AAPL?x=1")), "/stocks/AAPL?x=1");
-        for bad in ["//evil.example", "/\\evil.example", "https://evil.example", "", "/a\nb"] {
-            assert_eq!(safe_next(Some(bad)), "/markets", "{bad:?}");
-        }
-        assert_eq!(safe_next(None), "/markets");
-    }
 
     #[test]
     fn other_sites_cannot_post() {
@@ -505,8 +419,16 @@ mod tests {
     }
 
     #[test]
-    fn messages_join_existing_queries() {
-        assert_eq!(with_message("/a", "saved"), "/a?m=saved");
-        assert_eq!(with_message("/a?list=1", "saved"), "/a?list=1&m=saved");
+    fn a_message_survives_its_cookie() {
+        let flash = Flash::good(
+            "NamedLists.addedTo",
+            [("symbol", "AAPL".into()), ("list", "Żółty; “x”".into())],
+        );
+        let cookie = flash.pack();
+        assert!(cookie.is_ascii() && !cookie.contains([';', ',', ' ', '"']), "{cookie}");
+        assert_eq!(Flash::unpack(&cookie), Some(flash.clone()));
+        assert_eq!(flash.text(Lang::En).unwrap(), "AAPL added to “Żółty; “x””");
+        assert_eq!(Flash::good("No.such", []).text(Lang::En), None);
+        assert_eq!(Flash::unpack("junk"), None);
     }
 }

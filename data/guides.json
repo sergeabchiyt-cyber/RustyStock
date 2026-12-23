@@ -1,0 +1,264 @@
+[
+  {
+    "slug": "free-tradingview-alternative",
+    "kicker": "Compare",
+    "title": "Free TradingView alternative (open source)",
+    "accent": "(open source)",
+    "description": "RustyStock is a free, open-source stock tracker. Charts are TradingView widgets with their branding left intact. Watchlists and email alerts are RustyStock’s own.",
+    "lede": "If you want Pine Script, a broker login or TradingView’s social network, stay on TradingView. If you want a free watchlist, charts and email alerts you can run yourself, RustyStock is the open-source app built around those charts.",
+    "sections": [
+      {
+        "heading": "What you actually get",
+        "paragraphs": [
+          "RustyStock is an AGPL-3.0 web app: create an account, search a company, and open a chart. Candle charts, drawing tools, financials, technicals and the company profile come from TradingView’s embeddable widgets. Their logo and “by TradingView” link stay on the page.",
+          "Around the chart, RustyStock adds an account, a watchlist of up to 50 symbols with up to 10 named lists of 50, browser-style tabs, and a dashboard for the US, India, Germany, Canada, Australia, Saudi Arabia, Poland, crypto and forex. When the server can send email, a weekly message sums up the news for the symbols you watch."
+        ]
+      },
+      {
+        "heading": "What this is not",
+        "paragraphs": [
+          "RustyStock does not replace a TradingView subscription. There is no Pine Script, no strategy tester, no options chain, and no way to place a trade. Indicators you can pin on every chart are the common set: SMA, EMA, Bollinger Bands, VWAP, RSI, MACD, Stochastic and ATR. Anything beyond that lives inside the TradingView widget for that visit.",
+          "Without an account, a company page here is a short preview: the name, sector, exchange and the dates of its latest SEC reports. The chart, price, technicals, news, financials and filings open with a free account. Quotes inside the signed-in app come from a separate provider and are not republished on the public pages."
+        ]
+      },
+      {
+        "heading": "What it costs",
+        "paragraphs": [
+          "Nothing. There is no paid plan and nothing to unlock. You can run your own copy with your own free market-data key, and price alerts are checked every five minutes."
+        ]
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Do I need a TradingView account?",
+        "answer": "No. The charts are their free embeds, and a free RustyStock account opens them. A TradingView account is only useful if you want features that live on their site, such as saved layouts or Pine Script."
+      },
+      {
+        "question": "Can I publish a script or set an alert the way TradingView does?",
+        "answer": "Not on the chart. A RustyStock alert is an email when a US stock or crypto price crosses a number you set, or a moving average."
+      },
+      {
+        "question": "Is the source code actually available?",
+        "answer": "Yes, under AGPL-3.0. You can read it, run it, and modify it. If you offer a modified version as a network service, the AGPL requires you to share your source. RustyStock itself is a Rust port of OpenStock by the Open Dev Society, under the same licence."
+      }
+    ]
+  },
+  {
+    "slug": "self-hosted-stock-tracker",
+    "kicker": "Self-host",
+    "title": "Self-hosted stock tracker",
+    "accent": "stock tracker",
+    "description": "Run RustyStock on your own server: one program and one database file, your own market-data key, and price alerts by email.",
+    "lede": "RustyStock is one Rust program with its pages, styles and data built in, and one SQLite file for accounts and lists. It is small enough for the cheapest server you can rent, or a computer at home.",
+    "sections": [
+      {
+        "heading": "What you run",
+        "paragraphs": [
+          "Build it with Cargo and start it. There is no database server, no queue and no second service to look after. The repository also has a Dockerfile and a Compose file.",
+          "It starts without any settings. Charts load from TradingView in the browser, and prices come from Yahoo Finance until you add a free Finnhub key. Finnhub’s own terms are personal use; these public pages do not display those quotes."
+        ]
+      },
+      {
+        "heading": "How fresh the numbers are",
+        "paragraphs": [
+          "Two modes. Realtime is the default: with a Finnhub key, prices on screen refresh every 15 seconds and price alerts are checked every five minutes. Cached mode (DATA_MODE=cached) refreshes about once an hour and shares each price between everyone on the server, which stretches one free key over many people. Price alerts are off in that mode.",
+          "Alerts, password resets and the Monday summary go out through any SMTP mailbox. Without one, an alert still triggers and shows on the watchlist page. An AI provider key adds a written summary to the Monday email. Leave both unset and the charts and watchlists still work."
+        ]
+      },
+      {
+        "heading": "Who it is for",
+        "paragraphs": [
+          "Someone who wants a watchlist on a machine they control, or a team sharing one server. Turn off sign-ups once everyone has an account. The licence is AGPL-3.0: running a modified copy as a service means offering the source to its users."
+        ]
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Does self-hosting include the charts?",
+        "answer": "Yes. Charts are TradingView widgets loaded in the browser. They do not go through your API key."
+      },
+      {
+        "question": "Do price alerts work without any setup?",
+        "answer": "They are checked and shown on the watchlist page. To get them by email, set SMTP_HOST and the other mail settings."
+      },
+      {
+        "question": "Where is the install guide?",
+        "answer": "In the README, with every setting. The file .env.example lists them all with a line on each."
+      }
+    ]
+  },
+  {
+    "slug": "free-stock-watchlist",
+    "kicker": "Watchlist",
+    "title": "Free stock watchlist with email alerts",
+    "accent": "with email alerts",
+    "description": "A free watchlist for up to 50 symbols, plus up to 10 named lists, saved to your RustyStock account, with price alerts for US stocks and crypto.",
+    "lede": "The watchlist is a list of companies you actually follow, not a feed. Add a symbol from search, keep the chart, and ask for an email when the price crosses a line you pick.",
+    "sections": [
+      {
+        "heading": "What the list holds",
+        "paragraphs": [
+          "Create an account and star up to 50 symbols. The watchlist is stored with your account, shown in the sidebar, and kept when you come back. To group them, make up to 10 named lists of 50 symbols each, such as “Banks” or “EV”.",
+          "For each symbol you get the chart, financials, technicals and the company profile, plus a Monday summary when the server can send email."
+        ]
+      },
+      {
+        "heading": "When the email actually sends",
+        "paragraphs": [
+          "Alerts are checked every five minutes, unless the server runs in cached mode, where they are off. The email goes to the address on your account. An alert waits for a price you type, or for the 20, 50, 100 or 200-day moving average, and fires once.",
+          "Alerts run for US stocks and crypto. Other markets can sit on the watchlist, but the free quote source used for alerts does not price them."
+        ]
+      },
+      {
+        "heading": "What you will not find",
+        "paragraphs": [
+          "There is no broker connection and no order button. A watchlist here is for tracking and being told when a price crosses a line. It is not a screener: you cannot filter the whole market by ratio or volume. Search finds a company by name or ticker, and the public stock directory lists the S&P 500 and Nasdaq-100."
+        ]
+      }
+    ],
+    "faqs": [
+      {
+        "question": "How many symbols can I watch?",
+        "answer": "50 on your starred watchlist, plus up to 10 named lists of 50 each."
+      },
+      {
+        "question": "Why didn’t my alert email arrive?",
+        "answer": "Look at the alert on the watchlist page. If it says Triggered, the price crossed but the server may not be set up to send email. If it says Paused, the server runs in cached mode. An alert also stops waiting after 90 days."
+      },
+      {
+        "question": "Is the watchlist private?",
+        "answer": "Yes. It is stored with your account. Public stock pages are not your watchlist and do not show your alerts. The person who runs the server can read its database."
+      }
+    ]
+  },
+  {
+    "slug": "open-source-bloomberg-alternative",
+    "kicker": "Compare",
+    "title": "Open-source alternatives to a Bloomberg-style terminal",
+    "accent": "Bloomberg-style terminal",
+    "description": "RustyStock is a free, open-source stock tracker for charts, a watchlist and SEC filings. It is not a professional market terminal and does not replace one.",
+    "lede": "A professional terminal is a newsroom, a chat system, a bond desk and a pricing engine sold for a four-figure monthly fee. RustyStock is none of those. It is a free way for an individual to follow listed companies, read a chart, and open the filings.",
+    "sections": [
+      {
+        "heading": "The slice RustyStock covers",
+        "paragraphs": [
+          "US, Indian, German, Canadian, Australian, Saudi and Polish stock pages, plus crypto and forex. TradingView charts with drawing tools. A watchlist, price alerts, and a short weekly news summary. For S&P 500 and Nasdaq-100 companies, a free account also opens the latest annual and quarterly reports on SEC EDGAR.",
+          "The source is public (AGPL-3.0), so a developer can see how a quote moves from the provider to the screen. That is the part a closed terminal will not show you."
+        ]
+      },
+      {
+        "heading": "The slice it does not cover",
+        "paragraphs": [
+          "No real-time news wire, no messenger, no order routing, no fixed income, no derivatives analytics, no Excel add-in, and no compliance archive. Prices in the signed-in app come from Finnhub on a personal-use plan, or from Yahoo Finance, and can be delayed. Nothing in RustyStock is a bid or an offer.",
+          "If your work is trading on behalf of other people, or marking a book to market, you need a vendor that sells a commercial display licence. RustyStock is a personal and educational tool. The public pages deliberately avoid republishing that quote feed."
+        ]
+      },
+      {
+        "heading": "A reasonable way to use it",
+        "paragraphs": [
+          "Students, self-hosters and retail investors can keep a list and read filings without a seat licence. Treat the chart as a chart and the filing as a filing. For a decision that moves money, read the company’s own report and a source you are allowed to rely on."
+        ]
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Is RustyStock a Bloomberg alternative?",
+        "answer": "Only for the narrow job of tracking stocks and reading charts and filings at no charge. It is not a substitute for a professional terminal."
+      },
+      {
+        "question": "Can a company put RustyStock on an office floor?",
+        "answer": "The code is AGPL-3.0, so you may run it, with the AGPL’s source-sharing duties if you modify it and provide it as a service. The market-data key most people use is a personal-use plan. A business that displays those quotes needs a commercial licence from a data vendor. RustyStock does not grant one."
+      },
+      {
+        "question": "Where do the public company pages get their facts?",
+        "answer": "The sector and exchange come from a fixed list, and the report dates from SEC EDGAR. A public page is a short preview, with no chart and no quote. The full page, with the TradingView chart, price, news, financials and filings, needs a free account."
+      }
+    ]
+  },
+  {
+    "slug": "stock-market-app-for-students",
+    "kicker": "Students",
+    "title": "Stock market app for students",
+    "accent": "for students",
+    "description": "A free stock tracker students can use without a card: charts, a watchlist, SEC filings for large US companies, and source code you can read for a project.",
+    "lede": "RustyStock is free to sign up for, and the code is free to read. It is built for learning how a market screen fits together, not for telling you what to buy.",
+    "sections": [
+      {
+        "heading": "What a student can do on the site",
+        "paragraphs": [
+          "Create a free account, open a large US company, read its TradingView chart, and follow the link to its latest 10-K or 10-Q on EDGAR. Save symbols to a watchlist. The dashboard covers more than the US: India, Germany, Canada, Australia, Saudi Arabia, Poland, crypto and forex are in the signed-in app, which also comes in Polish and Arabic.",
+          "There is no credit card. The prices are good enough to learn the screen; they are not a trading signal."
+        ]
+      },
+      {
+        "heading": "What a student can do with the code",
+        "paragraphs": [
+          "The app is Rust with Axum, SQLite and Tailwind, and the pages are plain HTML with one script on top. A class project can fork it, start it with one command, and see a real sign-in flow, a watchlist, background jobs and a chart embed. The licence is AGPL-3.0: if the project is only coursework on your machine, that is ordinary use; if you put a modified copy online for other people, share the source."
+        ]
+      },
+      {
+        "heading": "Please don’t use it as advice",
+        "paragraphs": [
+          "RustyStock is not a broker and not an advisor. Filing facts and charts are information. A student portfolio assignment should cite the company’s filing and say which number came from where. On a company page, the filings come from SEC EDGAR and the chart is TradingView’s."
+        ]
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Does signing up cost money?",
+        "answer": "No. There is no paid plan."
+      },
+      {
+        "question": "Can I cite RustyStock in homework?",
+        "answer": "Cite the primary source. For a US company’s revenue or risk factors, that is the 10-K on EDGAR, which the company page links once you are signed in. For a chart, say the chart is a TradingView widget embedded by RustyStock."
+      },
+      {
+        "question": "Is there a mobile app?",
+        "answer": "No. It is a website that fits a phone. Add it to your home screen if you want an icon."
+      }
+    ]
+  },
+  {
+    "slug": "track-nse-stocks",
+    "kicker": "India",
+    "title": "Track NSE stocks free",
+    "accent": "free",
+    "description": "How RustyStock shows Indian stocks: BSE charts and end-of-day figures in the signed-in app. The public pages cover US companies only.",
+    "lede": "You can follow Indian names on RustyStock without paying. The signed-in app uses BSE symbols, because free TradingView embeds do not license NSE charts. The public directory on this site is US-only.",
+    "sections": [
+      {
+        "heading": "What works after you sign in",
+        "paragraphs": [
+          "The India market on the dashboard lists liquid BSE names: Reliance, TCS, Infosys, HDFC Bank, and others. The figures for India are end of day, not live. Search accepts the usual NSE-style suffix (.NS). The app maps that suffix onto BSE for the chart, because an NSE embed does not render under TradingView’s free widget licence. The same company on BSE is the one you see.",
+          "Price alerts do not run for these symbols. Alerts need a quote the server can re-check every five minutes, and that path is US stocks and crypto only."
+        ]
+      },
+      {
+        "heading": "What the public pages do not include",
+        "paragraphs": [
+          "The open stock directory (/s) is the S&P 500 plus the Nasdaq-100, with a short preview of each company. The full company page needs a free account. There are no Indian ticker pages, and this site will not invent a public quote page from a data plan that does not allow redistribution."
+        ]
+      },
+      {
+        "heading": "A practical way to track one",
+        "paragraphs": [
+          "Sign up, open search, and type the company. Pin it to the watchlist. The chart is end of day, and the profile and financials come from the TradingView widget. For a corporate action or a result, read the filing on the exchange or the company’s own investor page. RustyStock is not a broker and does not place orders on NSE or BSE."
+        ]
+      }
+    ],
+    "faqs": [
+      {
+        "question": "Why not an NSE chart?",
+        "answer": "TradingView’s free embeds refuse NSE symbols. RustyStock maps an NSE ticker onto the BSE listing of the same company so the chart still loads. It is a licensing limit, not a bug."
+      },
+      {
+        "question": "Are Indian prices live?",
+        "answer": "No. The India market is marked end of day. US stocks and crypto are the markets with live or hourly quotes, depending on how the server is set up."
+      },
+      {
+        "question": "Can I set an email alert on Reliance or TCS?",
+        "answer": "Not today. Alerts run for US stocks and crypto only."
+      }
+    ]
+  }
+]

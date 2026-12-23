@@ -1,0 +1,15 @@
+{
+  "name": "rustystock-styles",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "build": "tailwindcss -i app.css -o ../assets/app.css --minify",
+    "icons": "node icons.cjs"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "lucide-static": "1.96.0",
+    "tailwindcss": "4.3.5",
+    "tw-animate-css": "1.5.0"
+  }
+}

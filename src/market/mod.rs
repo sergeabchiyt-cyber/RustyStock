@@ -198,7 +198,7 @@ impl Market {
 
     // ---- prices ----
 
-    async fn from_yahoo(&self, symbols: &[String], max_age: Duration) -> HashMap<String, Quote> {
+    async fn yahoo_quotes(&self, symbols: &[String], max_age: Duration) -> HashMap<String, Quote> {
         let cached = |max_age: Duration| -> HashMap<String, Quote> {
             let batch = self.batch.lock().expect("quotes lock");
             let known = symbols.iter().filter_map(|s| Some((s, batch.get(s)?)));
@@ -242,7 +242,7 @@ impl Market {
         let wanted: Vec<String> =
             symbols.iter().filter(|symbol| has_finnhub_quotes(symbol)).cloned().collect();
         let Some(finnhub) = &self.finnhub else {
-            return self.from_yahoo(&wanted, self.quote_ttl).await;
+            return self.yahoo_quotes(&wanted, self.quote_ttl).await;
         };
         let found = join_all(wanted.iter().map(|symbol| {
             let (finnhub, name) = (finnhub.clone(), symbol.clone());
@@ -260,7 +260,7 @@ impl Market {
     /// Prices asked for right now, for the alert checker.
     pub async fn current_quotes(&self, symbols: &[String]) -> HashMap<String, Quote> {
         let Some(finnhub) = &self.finnhub else {
-            return self.from_yahoo(symbols, Duration::from_secs(5)).await;
+            return self.yahoo_quotes(symbols, Duration::from_secs(5)).await;
         };
         let found = join_all(symbols.iter().map(|symbol| async move {
             let answer = finnhub.quote(symbol).await;
@@ -461,7 +461,12 @@ impl Market {
     pub async fn news(&self, lang: Lang, symbols: &[String]) -> Vec<Article> {
         const MOST: usize = 6;
         let covered: Vec<&String> = symbols.iter().filter(|s| has_company_data(s)).collect();
-        let found = join_all(covered.iter().map(|symbol| self.articles(Some(symbol)))).await;
+        let found = join_all(covered.iter().map(|symbol| async move {
+            let mut articles = self.articles(Some(symbol)).await;
+            articles.iter_mut().for_each(|article| article.related.clone_from(symbol));
+            articles
+        }))
+        .await;
         let mut picked = take_turns(found, MOST);
         let source = if picked.is_empty() {
             picked = take_turns(vec![self.articles(None).await], MOST);
@@ -606,6 +611,7 @@ mod tests {
             source: String::new(),
             url: url.into(),
             datetime: 0,
+            related: String::new(),
         }
     }
 

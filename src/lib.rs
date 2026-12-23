@@ -19,7 +19,7 @@ pub mod numbers;
 pub mod sma;
 pub mod symbols;
 pub mod tickers;
-//pub mod web;
+pub mod web;
 
 use std::{sync::Arc, time::Duration};
 

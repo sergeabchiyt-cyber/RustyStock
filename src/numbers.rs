@@ -115,6 +115,17 @@ pub fn signed(value: f64) -> String {
     }
 }
 
+/// "1.2K", "3M", and plain numbers under a thousand.
+pub fn compact(count: i64) -> String {
+    let (value, unit) = match count {
+        999_950.. => (count as f64 / 1e6, "M"),
+        1000.. => (count as f64 / 1e3, "K"),
+        _ => return count.to_string(),
+    };
+    let text = rounded(value, 1);
+    format!("{}{unit}", text.trim_end_matches(".0"))
+}
+
 /// A market cap in dollars: "$3.10T", "$25.00M".
 pub fn market_cap(dollars: f64) -> Option<String> {
     if !dollars.is_finite() || dollars <= 0.0 {
@@ -269,6 +280,16 @@ pub fn ago(lang: Lang, seconds: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_counts_are_shortened() {
+        let cases = [(0, "0"), (999, "999"), (1000, "1K"), (1234, "1.2K"), (12_350, "12.4K")];
+        for (count, text) in cases {
+            assert_eq!(compact(count), text);
+        }
+        assert_eq!(compact(999_999), "1M");
+        assert_eq!(compact(2_500_000), "2.5M");
+    }
 
     #[test]
     fn matches_openstocks_formatters() {

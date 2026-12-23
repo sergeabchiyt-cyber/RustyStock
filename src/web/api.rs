@@ -1,253 +1,121 @@
-//! The JSON API behind the pages, and its documentation.
+//! What the browser script asks for: prices to keep on screen, and search results.
 
-use super::{
-    App, Ctx,
-    layout::{Nav, Page},
-};
+use super::{Ctx, SignedIn, problem, shell::search_hit};
 use crate::{
-    i18n::m,
-    market::{Candle, MarketError, Range, clean_symbol, local, zone},
-    ta,
+    config::DataMode,
+    market::{Quote, popular},
+    markets::{MARKETS, new_york_session},
+    numbers,
 };
 use axum::{
     Json,
-    extract::{Path, Query, State},
-    http::StatusCode,
+    extract::Query,
+    http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
-use chrono::Datelike;
-use maud::{Markup, html};
+use chrono::Utc;
+use maud::html;
 use serde::Deserialize;
-use serde_json::{Value, json};
-use std::{collections::HashSet, time::Duration};
-
-pub const INDICATORS: [&str; 12] = [
-    "sma20", "sma50", "sma100", "sma200", "ema20", "ema50", "bb", "vwap", "rsi", "macd", "stoch",
-    "atr",
-];
-
-pub fn problem(status: StatusCode, message: &str) -> Response {
-    (status, Json(json!({"error": message}))).into_response()
-}
-
-fn feed_problem(error: &MarketError) -> Response {
-    match error {
-        MarketError::NotFound => problem(StatusCode::NOT_FOUND, "no such symbol"),
-        MarketError::Upstream(_) => {
-            tracing::warn!(%error);
-            problem(StatusCode::BAD_GATEWAY, "the market data provider isn't answering")
-        }
-    }
-}
-
-/// These calls can reach the data provider, so they have a lower limit than pages do.
-fn too_fast(ctx: &Ctx) -> Option<Response> {
-    (!ctx.app.limiter.allow(format!("api {}", ctx.ip), 120, Duration::from_secs(60)))
-        .then(|| problem(StatusCode::TOO_MANY_REQUESTS, "slow down"))
-}
+use serde_json::{Map, Value, json};
+use std::{collections::BTreeSet, time::Duration};
 
 #[derive(Deserialize)]
-pub struct QuotesQuery {
+pub struct Symbols {
+    #[serde(default)]
     symbols: String,
 }
 
-pub async fn quotes(
-    State(app): State<App>,
-    ctx: Ctx,
-    Query(query): Query<QuotesQuery>,
-) -> Response {
-    if let Some(response) = too_fast(&ctx) {
-        return response;
-    }
-    let mut seen = HashSet::new();
-    let symbols: Vec<String> = query
-        .symbols
-        .split(',')
-        .filter_map(clean_symbol)
-        .filter(|symbol| seen.insert(symbol.clone()))
-        .take(100)
-        .collect();
+const MAX_SYMBOLS: usize = 50;
+
+fn wanted(raw: &str) -> Vec<String> {
+    let fits = |symbol: &String| {
+        (1..=20).contains(&symbol.len())
+            && symbol.chars().all(|c| c.is_ascii_alphanumeric() || ".:-".contains(c))
+    };
+    let symbols: BTreeSet<String> =
+        raw.split(',').map(|symbol| symbol.trim().to_uppercase()).filter(fits).collect();
+    symbols.into_iter().take(MAX_SYMBOLS).collect()
+}
+
+/// `/api/quotes?symbols=AAPL,BINANCE:BTCUSDT`, from the same cache as the pages. The limit counts
+/// symbols, because each of them can cost a request to the quote service.
+pub async fn quotes(SignedIn(ctx, user): SignedIn, Query(query): Query<Symbols>) -> Response {
+    let symbols = wanted(&query.symbols);
     if symbols.is_empty() {
-        return problem(StatusCode::BAD_REQUEST, "symbols: a comma-separated list");
+        return problem(StatusCode::BAD_REQUEST, "no symbols");
     }
-    match app.market.quotes(&symbols).await {
-        Ok(mut quotes) => {
-            let quotes: Vec<_> = symbols.iter().filter_map(|s| quotes.remove(s)).collect();
-            Json(json!({"quotes": quotes})).into_response()
-        }
-        Err(error) => feed_problem(&error),
+    let key = format!("quotes {}", user.id);
+    if !ctx.app.limiter.spend(key, symbols.len() as u32, 300, Duration::from_secs(60)) {
+        return problem(StatusCode::TOO_MANY_REQUESTS, "too many quotes, try again in a minute");
     }
+    let quotes = ctx.app.market.quotes(&symbols).await;
+    let quotes: Map<_, _> =
+        quotes.into_iter().map(|(symbol, quote)| (symbol, written(&quote))).collect();
+    let age = if ctx.app.config.data_mode == DataMode::Realtime { 5 } else { 60 };
+    ([(header::CACHE_CONTROL, format!("private, max-age={age}"))], Json(quotes)).into_response()
+}
+
+/// A quote as the pages write it, so the script has nothing to format.
+fn written(quote: &Quote) -> Value {
+    json!({
+        "value": quote.price,
+        "price": numbers::price(quote.price, "USD"),
+        "plain": numbers::amount(quote.price, if quote.price < 1.0 { 4 } else { 2 }),
+        "change": quote.change.map(numbers::signed),
+        "percent": quote.percent.map(numbers::percent),
+        "way": quote.percent.map(|percent| if percent > 0.0 { "up" } else if percent < 0.0 { "down" } else { "" }),
+    })
 }
 
 #[derive(Deserialize)]
-pub struct SearchQuery {
+pub struct Search {
+    #[serde(default)]
     q: String,
 }
 
-pub async fn search(
-    State(app): State<App>,
-    ctx: Ctx,
-    Query(query): Query<SearchQuery>,
-) -> Response {
-    if let Some(response) = too_fast(&ctx) {
-        return response;
-    }
-    let q: String = query.q.trim().chars().take(60).collect();
-    if q.is_empty() {
-        return problem(StatusCode::BAD_REQUEST, "q: what to search for");
-    }
-    let starred: HashSet<String> = match &ctx.user {
-        None => HashSet::new(),
-        Some(user) => app
-            .db
-            .lists(user.id)
-            .await
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|list| list.starred)
-            .flat_map(|list| list.symbols)
-            .collect(),
+/// The palette's results as HTML. The popular stocks when nothing is typed.
+pub async fn search(SignedIn(ctx, user): SignedIn, Query(search): Query<Search>) -> Response {
+    let query: String = search.q.trim().chars().take(60).collect();
+    let hits = if query.is_empty() {
+        popular()
+    } else {
+        if !ctx.app.limiter.allow(format!("search {}", user.id), 60, Duration::from_secs(60)) {
+            return too_many(&ctx);
+        }
+        ctx.app.market.search(&query).await
     };
-    match app.market.search(&q).await {
-        Ok(hits) => {
-            let results: Vec<Value> = hits
-                .iter()
-                .map(|hit| {
-                    json!({"symbol": hit.symbol, "name": hit.name, "exchange": hit.exchange,
-                           "kind": hit.kind, "starred": starred.contains(&hit.symbol)})
-                })
-                .collect();
-            Json(json!({"results": results})).into_response()
-        }
-        Err(error) => feed_problem(&error),
-    }
+    html! { @for (at, hit) in hits.iter().enumerate() { (search_hit(hit, at)) } }.into_response()
 }
 
-#[derive(Deserialize)]
-pub struct CandlesQuery {
-    range: Option<String>,
-    indicators: Option<String>,
+/// What each market is doing now, for the clocks on the home page.
+pub async fn markets() -> Response {
+    let now = Utc::now();
+    let mut clocks: Map<_, _> = MARKETS
+        .iter()
+        .map(|market| {
+            let live = market.now(now);
+            let line = format!("{}. {}", live.status, live.next);
+            let clock = json!({ "open": live.open, "time": live.time, "line": line, "at": live.at });
+            (market.id.clone(), clock)
+        })
+        .collect();
+    let (open, line) = new_york_session(now);
+    clocks.insert("new-york".into(), json!({ "open": open, "line": line }));
+    ([(header::CACHE_CONTROL, "public, max-age=15")], Json(clocks)).into_response()
 }
 
-pub async fn candles(
-    State(app): State<App>,
-    ctx: Ctx,
-    Path(raw): Path<String>,
-    Query(query): Query<CandlesQuery>,
-) -> Response {
-    if let Some(response) = too_fast(&ctx) {
-        return response;
-    }
-    let Some(symbol) = clean_symbol(&raw) else {
-        return problem(StatusCode::NOT_FOUND, "no such symbol");
-    };
-    let Some(range) = Range::parse(query.range.as_deref().unwrap_or("1y")) else {
-        return problem(StatusCode::BAD_REQUEST, "range: 1d, 5d, 1m, 6m, ytd, 1y, 5y or max");
-    };
-    let wanted: Vec<&str> =
-        query.indicators.as_deref().unwrap_or("").split(',').filter(|id| !id.is_empty()).collect();
-    if let Some(unknown) = wanted.iter().find(|id| !INDICATORS.contains(id)) {
-        return problem(StatusCode::BAD_REQUEST, &format!("indicators: no \"{unknown}\""));
-    }
-    match app.market.series(&symbol, range).await {
-        Err(error) => feed_problem(&error),
-        Ok(series) => {
-            let bars = &series.candles;
-            let pick = |f: fn(&Candle) -> f64| bars.iter().map(f).collect::<Vec<f64>>();
-            let indicators: serde_json::Map<String, Value> = INDICATORS
-                .iter()
-                .filter(|id| wanted.contains(id))
-                .map(|id| ((*id).to_owned(), indicator(id, bars, range, &series.timezone)))
-                .collect();
-            Json(json!({
-                "symbol": series.symbol,
-                "currency": series.currency,
-                "timezone": series.timezone,
-                "decimals": series.decimals,
-                "intraday": range.intraday(),
-                "visible": range.visible(&series),
-                "t": bars.iter().map(|c| c.t).collect::<Vec<_>>(),
-                "o": pick(|c| c.o), "h": pick(|c| c.h), "l": pick(|c| c.l),
-                "c": pick(|c| c.c), "v": pick(|c| c.v),
-                "indicators": indicators,
-            }))
-            .into_response()
-        }
-    }
+fn too_many(ctx: &Ctx) -> Response {
+    (StatusCode::TOO_MANY_REQUESTS, ctx.t("Errors.tooManyAttempts")).into_response()
 }
 
-fn indicator(id: &str, bars: &[Candle], range: Range, timezone: &str) -> Value {
-    let closes: Vec<f64> = bars.iter().map(|c| c.c).collect();
-    match id {
-        "bb" => {
-            let band = ta::bollinger(&closes, 20, 2.0);
-            json!({"upper": band.upper, "middle": band.middle, "lower": band.lower})
-        }
-        "vwap" if range.intraday() => {
-            let tz = zone(timezone);
-            json!(ta::vwap_sessions(bars, |c| i64::from(local(tz, c.t).num_days_from_ce())))
-        }
-        "vwap" => json!(ta::vwap_rolling(bars, 20)),
-        "rsi" => json!(ta::rsi(&closes, 14)),
-        "macd" => {
-            let macd = ta::macd(&closes, 12, 26, 9);
-            json!({"line": macd.line, "signal": macd.signal, "histogram": macd.histogram})
-        }
-        "stoch" => {
-            let (k, d) = ta::stochastic(bars, 14, 3, 3);
-            json!({"k": k, "d": d})
-        }
-        "atr" => json!(ta::atr(bars, 14)),
-        average => {
-            let (kind, period) = average.split_at(3);
-            let period = period.parse().unwrap_or(20);
-            json!(if kind == "sma" { ta::sma(&closes, period) } else { ta::ema(&closes, period) })
-        }
-    }
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-fn endpoint(path: &str, example: &str, about: &str, rows: &[(&str, &str)]) -> Markup {
-    html! {
-        section {
-            h2 { code { "GET " (path) } }
-            p { (about) }
-            @if !rows.is_empty() {
-                table { tbody { @for (name, text) in rows { tr { th scope="row" { code { (name) } } td { (text) } } } } }
-            }
-            p { a href=(example) { code { (example) } } }
-        }
+    #[test]
+    fn asks_for_each_symbol_once() {
+        assert_eq!(wanted("msft, aapl,AAPL,,<b>,BINANCE:BTCUSDT"), ["AAPL", "BINANCE:BTCUSDT", "MSFT"]);
+        let many: Vec<String> = (0..80).map(|n| format!("A{n}")).collect();
+        assert_eq!(wanted(&many.join(",")).len(), 50);
     }
-}
-
-pub async fn docs(ctx: Ctx) -> Response {
-    // Reference documentation, in English like the field names it describes.
-    let body = html! {
-        div class="narrow docs" lang="en" dir="ltr" {
-            h1 { "API" }
-            p { "The pages use these three endpoints, and so can you. They return JSON and need no key." }
-            (endpoint(
-                "/api/quotes", "/api/quotes?symbols=AAPL,BTC-USD",
-                "Current prices. Symbols nobody knows are left out of the answer.",
-                &[("symbols", "Up to 100, separated by commas")],
-            ))
-            (endpoint(
-                "/api/candles/{symbol}", "/api/candles/AAPL?range=1y&indicators=sma50,rsi",
-                "Price bars, oldest first, as one array per field. There are more bars than the range asks for, so that averages are complete; \"visible\" says how many of the last ones to show.",
-                &[
-                    ("range", "1d, 5d, 1m, 6m, ytd, 1y, 5y or max. The default is 1y"),
-                    ("indicators", "Any of sma20, sma50, sma100, sma200, ema20, ema50, bb, vwap, rsi, macd, stoch and atr. Values are null until there is enough history"),
-                ],
-            ))
-            (endpoint(
-                "/api/search", "/api/search?q=apple",
-                "Finds stocks, funds, indexes, coins and currencies by name or ticker.",
-                &[("q", "Up to 60 characters")],
-            ))
-            section {
-                h2 { "Limits and errors" }
-                p { "120 requests a minute from one address. Errors have a matching HTTP status and an \"error\" field that says what went wrong." }
-            }
-        }
-    };
-    Page::new(ctx.t(m::API), Nav::None).render(&ctx, body).into_response()
 }

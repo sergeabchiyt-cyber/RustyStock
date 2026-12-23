@@ -1,0 +1,16 @@
+/* The entry. `npm run build` in this folder writes assets/app.css, which is kept in the repository so that building
+   RustyStock needs nothing but Cargo. Everything but this file, landing.css and extras.css is OpenStock's own. */
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+@import "./globals.css";
+@import "./tokens.css";
+@import "./site.css";
+@import "./auth.css";
+@import "./stock-pages.css";
+@import "./landing.css";
+@import "./shell.css";
+@import "./extras.css";
+
+@source "../src/web";
+@source "../assets/app.js";
+@source "../assets/site.js";

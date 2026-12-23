@@ -109,12 +109,13 @@ async fn check(config: Config) -> Result<(), String> {
             println!("FAIL  {what}: {error}");
         }
     };
+    let source = if app.market.has_finnhub() { "Finnhub" } else { "Yahoo Finance" };
     let quote = app.market.quote("AAPL").await;
     report(
         "market data",
         quote
-            .map(|q| format!("AAPL {} {} from {}", q.price, q.currency, q.source))
-            .map_err(|e| e.to_string()),
+            .map(|quote| format!("AAPL is at ${:.2}, from {source}", quote.price))
+            .ok_or_else(|| format!("{source} has no price for AAPL")),
     );
     match &app.mailer {
         None => println!("skip  email: SMTP_HOST isn't set"),
@@ -128,8 +129,8 @@ async fn check(config: Config) -> Result<(), String> {
         ),
     }
     match &app.ai {
-        None => println!("skip  digest summaries: AI_API_KEY isn't set"),
-        Some(ai) => report("digest summaries", ai.write("Reply with one word.", "Hello").await),
+        None => println!("skip  written emails: no AI key is set, so they use the standard text"),
+        Some(ai) => report("written emails", ai.write("Reply with the word hello.").await),
     }
     if failed { Err("some checks failed".into()) } else { Ok(()) }
 }

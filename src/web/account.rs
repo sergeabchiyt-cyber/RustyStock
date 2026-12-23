@@ -1,15 +1,19 @@
-//! Signing up, in and out, password resets, Google and GitHub, and the account page.
+//! Signing up, in and out, password resets, Google and GitHub, unsubscribing, and the language.
+//! Ported from OpenStock's `app/(auth)/`, `components/site-pages/auth/` and
+//! `lib/actions/auth.actions.ts`.
 
 use super::{
-    App, AppError, Ctx, SignedIn, Theme, cookie, done, encode,
-    layout::{self, Nav, Page},
-    safe_next, set_cookie, with_message,
+    App, AppError, Ctx, Flash, add_cookie, cookie, done, encode, set_cookie,
+    site::{self, Fade, SitePage, ascii_field, button_class, mark, mark_icon, marks_below, reveal},
+    ui::{PASSWORD_RULES, Password, password_ok},
 };
 use crate::{
-    auth::{self, OAuthError, PASSWORD_MAX, PASSWORD_MIN, Provider, SESSION_DAYS},
-    db::{NewUser, now},
-    i18n::{Lang, Msg, m},
-    mail::{self, Email},
+    auth::{self, OAuthError, Provider, SESSION_DAYS},
+    db::{NewUser, Profile, Social, now},
+    emails, jobs,
+    lists::{MAX_LISTS, MAX_SYMBOLS},
+    messages::Lang,
+    next_path::{next_ticker, safe_next, with_next},
 };
 use axum::{
     Form,
@@ -17,86 +21,146 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Redirect, Response},
 };
-use maud::{Markup, html};
+use maud::{Markup, PreEscaped, html};
 use serde::Deserialize;
-use std::time::Duration;
+use std::{collections::HashMap, sync::LazyLock, time::Duration};
 
-const QUARTER_HOUR: Duration = Duration::from_secs(900);
+const TEN_MINUTES: Duration = Duration::from_secs(600);
 const HOUR: Duration = Duration::from_secs(3600);
+/// What a name may be, in characters.
+const NAME: std::ops::RangeInclusive<usize> = 2..=80;
 
 #[derive(Deserialize, Default)]
 pub struct NextQuery {
     next: Option<String>,
+    error: Option<String>,
 }
 
-// ---- shared form pieces ----
+// ---- what the forms share ----
 
+type Choice = (&'static str, &'static str);
+
+pub const GOALS: [Choice; 4] = [
+    ("Growth", "Options.investmentGoals.growth"),
+    ("Income", "Options.investmentGoals.income"),
+    ("Balanced", "Options.investmentGoals.balanced"),
+    ("Conservative", "Options.investmentGoals.conservative"),
+];
+pub const RISKS: [Choice; 3] = [
+    ("Low", "Options.riskTolerance.low"),
+    ("Medium", "Options.riskTolerance.medium"),
+    ("High", "Options.riskTolerance.high"),
+];
+pub const INDUSTRIES: [Choice; 5] = [
+    ("Technology", "Options.industries.technology"),
+    ("Healthcare", "Options.industries.healthcare"),
+    ("Finance", "Options.industries.finance"),
+    ("Energy", "Options.industries.energy"),
+    ("Consumer Goods", "Options.industries.consumerGoods"),
+];
+
+type Countries = Vec<(String, String)>;
+
+static COUNTRIES: LazyLock<HashMap<String, Countries>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../data/countries.json")).expect("countries.json")
+});
+
+/// Codes and names, in the order of the reader's language.
+pub fn countries(lang: Lang) -> &'static [(String, String)] {
+    &COUNTRIES[lang.code()]
+}
+
+/// The four preferences, when each is one the forms offer. They go into the prompt for the welcome
+/// email, so nothing else is let through.
+pub fn preferences(country: &str, goal: &str, risk: &str, industry: &str) -> Result<Profile, &'static str> {
+    let offers = |choices: &[Choice], value: &str| choices.iter().any(|choice| choice.0 == value);
+    if !countries(Lang::En).iter().any(|(code, _)| code == country) {
+        return Err("Errors.pickCountry");
+    }
+    if !(offers(&GOALS, goal) && offers(&RISKS, risk) && offers(&INDUSTRIES, industry)) {
+        return Err("Errors.pickEachOption");
+    }
+    Ok(Profile {
+        country: country.into(),
+        goal: goal.into(),
+        risk: risk.into(),
+        industry: industry.into(),
+    })
+}
+
+pub fn clean_name(raw: &str) -> Option<String> {
+    let name: String = raw.trim().chars().filter(|c| !c.is_control()).collect();
+    NAME.contains(&name.chars().count()).then_some(name)
+}
+
+fn bang() -> Markup {
+    html! { span aria-hidden="true" class="os-mono grid size-4 shrink-0 translate-y-0.5 place-items-center rounded-[var(--radius-pill)] bg-[var(--down)] text-[var(--paper)]" { "!" } }
+}
+
+#[derive(Default)]
 struct Field<'a> {
-    id: &'static str,
-    kind: &'static str,
-    label: Msg,
+    id: &'a str,
+    label: &'static str,
+    kind: &'a str,
     value: &'a str,
-    autocomplete: &'static str,
-    hint: Option<Msg>,
+    placeholder: &'a str,
+    autocomplete: &'a str,
+    /// What to say when it is empty, and when it isn't what was asked for.
+    missing: &'static str,
+    invalid: &'static str,
+    /// The id of the field it has to repeat.
+    same: Option<&'a str>,
+    error: Option<&'static str>,
 }
 
-fn field(ctx: &Ctx, field: Field) -> Markup {
-    let password = field.kind == "password";
-    html! {
-        label for=(field.id) { (ctx.t(field.label)) }
-        input id=(field.id) name=(field.id) type=(field.kind) required value=[(!password).then_some(field.value)]
-            autocomplete=(field.autocomplete)
-            minlength=[(field.autocomplete == "new-password").then_some(PASSWORD_MIN)]
-            maxlength=(if password { PASSWORD_MAX } else { 254 })
-            aria-describedby=[field.hint.map(|_| format!("{}-hint", field.id))];
-        @if let Some(hint) = field.hint {
-            p class="dim" id=(format!("{}-hint", field.id)) { (ctx.t(hint).replace("{}", &PASSWORD_MIN.to_string())) }
+impl Field<'_> {
+    /// Posting the form checks everything again: the script only says the same thing sooner.
+    fn show(self, lang: Lang) -> Markup {
+        let error_id = format!("{}-error", self.id);
+        html! {
+            div class="os-field content-start" data-check data-missing=(self.missing) data-invalid=(self.invalid) data-same=[self.same] {
+                label for=(self.id) { (self.label) }
+                @if self.kind == "password" {
+                    (Password { id: self.id, placeholder: self.placeholder, new: self.autocomplete == "new-password", class: "os-input au-input" }.show(lang))
+                } @else {
+                    input id=(self.id) name=(self.id) type=(self.kind) value=(self.value) placeholder=(self.placeholder) required
+                        autocomplete=(self.autocomplete) maxlength=(if self.kind == "email" { 254 } else { *NAME.end() })
+                        minlength=[(self.kind == "text").then_some(NAME.start())]
+                        aria-invalid=[self.error.map(|_| "true")] aria-describedby=[self.error.map(|_| &error_id)] class="os-input au-input";
+                }
+                p id=(error_id) class="os-label flex items-start gap-2 [&[hidden]]:hidden" hidden[self.error.is_none()] {
+                    (bang()) span { (self.error.unwrap_or_default()) }
+                }
+            }
         }
     }
 }
 
-fn email_field(value: &str) -> Field<'_> {
-    Field { id: "email", kind: "email", label: m::EMAIL, value, autocomplete: "email", hint: None }
-}
-
-fn password_field(label: Msg, new: bool) -> Field<'static> {
+fn email_field<'a>(lang: Lang, value: &'a str, autocomplete: &'a str, error: Option<&'static str>) -> Field<'a> {
     Field {
-        id: "password",
-        kind: "password",
-        label,
-        value: "",
-        autocomplete: if new { "new-password" } else { "current-password" },
-        hint: new.then_some(m::PASSWORD_HINT),
+        id: "email",
+        label: lang.t("AuthFields.email"),
+        kind: "email",
+        value,
+        placeholder: "you@example.com",
+        autocomplete,
+        missing: lang.t("AuthFields.emailRequired"),
+        invalid: lang.t("AuthFields.emailInvalid"),
+        error,
+        ..Field::default()
     }
 }
 
-/// A narrow page with one form on it.
-fn form_page(ctx: &Ctx, title: Msg, error: Option<Msg>, body: Markup) -> Response {
-    let status = if error.is_some() { StatusCode::UNPROCESSABLE_ENTITY } else { StatusCode::OK };
-    let page = Page::new(ctx.t(title), Nav::None).render(
-        ctx,
-        html! {
-            section class="narrow" {
-                h1 { (ctx.t(title)) }
-                @if let Some(error) = error { p class="flash bad" role="alert" { (ctx.t(error)) } }
-                (body)
-            }
-        },
-    );
-    (status, page).into_response()
-}
-
-fn providers(ctx: &Ctx, next: &str) -> Markup {
-    let available: Vec<Provider> = [Provider::Google, Provider::GitHub]
-        .into_iter()
-        .filter(|provider| provider.client(&ctx.app.config).is_some())
-        .collect();
+/// One choice from a short list, every option in view.
+fn choices(lang: Lang, name: &str, label: &str, options: &[Choice], picked: &str) -> Markup {
     html! {
-        @if !available.is_empty() {
-            div class="providers" {
-                @for provider in available {
-                    a class="button quiet" href=(format!("/auth/{}?next={}", provider.id(), encode(next))) {
-                        (ctx.t(m::CONTINUE_WITH).replace("{}", provider.label()))
+        fieldset class="min-w-0" {
+            legend class="os-label mb-2 !font-medium" { (label) }
+            div class="flex flex-wrap gap-2" {
+                @for (value, key) in options {
+                    label class="relative cursor-pointer" {
+                        input type="radio" name=(name) value=(value) checked[*value == picked] class="peer sr-only";
+                        span class="os-label inline-flex min-h-11 items-center rounded-[var(--radius-control)] border border-[var(--line-strong)] px-4 text-[var(--muted)] transition-[color,background-color,border-color] duration-[var(--dur-short)] hover:border-[var(--muted)] hover:text-[var(--ink)] peer-checked:border-[var(--accent)] peer-checked:bg-[var(--tint)] peer-checked:text-[var(--ink)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--accent)] motion-reduce:transition-none" { (lang.t(key)) }
                     }
                 }
             }
@@ -104,64 +168,224 @@ fn providers(ctx: &Ctx, next: &str) -> Markup {
     }
 }
 
-fn check_password(password: &str) -> Option<Msg> {
-    if password.chars().count() < PASSWORD_MIN {
-        Some(m::PASSWORD_SHORT)
-    } else if password.len() > PASSWORD_MAX {
-        Some(m::PASSWORD_LONG)
-    } else {
-        None
+/// The four password rules, each ticked by the script as it is met.
+fn password_rules(lang: Lang, field: &str, class: &str, item: &str) -> Markup {
+    html! {
+        ul class=(class) data-rules=(field) {
+            @for (rule, key) in PASSWORD_RULES {
+                li data-rule=(rule) class=(format!("group os-label flex items-start gap-2 text-[var(--muted)] data-met:text-[var(--ink)] {item}")) {
+                    span aria-hidden="true" class="grid size-4 shrink-0 translate-y-0.5 place-items-center rounded-[var(--radius-pill)] border border-[var(--line-strong)] group-data-met:border-0 group-data-met:bg-[var(--accent)] group-data-met:text-[var(--paper)]" {
+                        (mark_icon("check", "hidden size-3 group-data-met:block"))
+                    }
+                    span { (lang.t(key)) }
+                }
+            }
+        }
     }
 }
 
-fn clean_name(raw: &str) -> Option<String> {
-    let name: String = raw.trim().chars().filter(|c| !c.is_control()).take(60).collect();
-    (!name.is_empty()).then_some(name)
+/// Why the server said no, beside the button that asked.
+fn failure(title: Option<&str>, reason: Option<&str>) -> Markup {
+    html! {
+        @if let Some(reason) = reason {
+            div role="alert" class="flex items-start gap-3 border-s-2 border-[var(--down)] bg-[color-mix(in_srgb,var(--down)_12%,transparent)] px-4 py-3" {
+                (bang())
+                div class="os-label" {
+                    @if let Some(title) = title { p class="!font-medium" { (title) } }
+                    p { (reason) }
+                }
+            }
+        }
+    }
+}
+
+fn submit(text: &str, class: &str) -> Markup {
+    html! { button type="submit" class=(button_class(false, false, class)) { (text) } }
+}
+
+fn switch_line(text: &str, link: &str, href: &str) -> Markup {
+    html! { p class="text-base text-[var(--muted)]" { (text) " " (site::inline_link(href, link)) } }
+}
+
+/// In Google's own colours: its rules for sign-in buttons don't allow a one-colour mark.
+const GOOGLE: &str = r##"<svg viewBox="0 0 24 24" aria-hidden="true" class="size-4"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.84 14.1a6.600 6.600 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.150-3.150A10.960 10.960 0 0 0 12 1 11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z"/></svg>"##;
+const GITHUB: &str = r#"<svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" class="size-4"><path d="M8 .7a7.500 7.500 0 0 0-2.4 14.6c.4.1.5-.2.5-.4v-1.300c-2 .4-2.500-.9-2.500-.9-.4-.9-.9-1.100-.9-1.100-.7-.5 0-.5 0-.5.8.1 1.200.8 1.200.8.7 1.200 1.800.9 2.200.7.1-.5.3-.9.5-1.100-1.700-.2-3.400-.8-3.400-3.700 0-.8.3-1.500.8-2-.1-.2-.3-1 .1-2 0 0 .6-.2 2 .8a7 7 0 0 1 3.800 0c1.400-1 2-.8 2-.8.4 1 .2 1.800.1 2 .5.5.8 1.200.8 2 0 2.900-1.800 3.500-3.500 3.700.3.2.5.7.5 1.400v2c0 .2.1.5.5.4A7.500 7.500 0 0 0 8 .7Z"/></svg>"#;
+
+/// `?error=` is a code, and anyone can type one: it picks a message, it's never shown.
+fn social_problem(lang: Lang, code: Option<&str>) -> Option<&'static str> {
+    Some(lang.t(match code? {
+        "access_denied" => "SocialAuth.cancelled",
+        "account_not_linked" => "SocialAuth.emailTaken",
+        "signups_closed" => "Errors.signupsClosed",
+        _ => "SocialAuth.didNotWork",
+    }))
+}
+
+/// Google and GitHub, only where they have keys.
+fn social_buttons(ctx: &Ctx, next: Option<&str>, problem: Option<&str>) -> Markup {
+    let on: Vec<_> = [(Provider::Google, GOOGLE), (Provider::GitHub, GITHUB)]
+        .into_iter()
+        .filter(|(provider, _)| provider.client(&ctx.app.config).is_some())
+        .collect();
+    let line = html! { span aria-hidden="true" class="h-px flex-1 bg-[var(--line)]" {} };
+    html! {
+        @if on.is_empty() {
+            (failure(None, problem))
+        } @else {
+            div class="grid gap-4" {
+                div class=(if on.len() > 1 { "grid grid-cols-2 gap-2" } else { "grid gap-2" }) {
+                    @for (provider, logo) in &on {
+                        a href=(with_next(&format!("/auth/{}", provider.id()), next)) class=(button_class(true, false, "")) {
+                            (PreEscaped(logo)) " " (provider.label())
+                        }
+                    }
+                }
+                (failure(None, problem))
+                p class="os-label flex items-center gap-3 text-[var(--muted)]" { (line) (ctx.t("SocialAuth.or")) (line) }
+            }
+        }
+    }
+}
+
+/// A page's head at half the height of the others, so the form is on the first screen. The title's
+/// last word is in the accent.
+fn auth_head(title: &str, lead: Markup) -> Markup {
+    let cut = title.rfind(' ').map_or(0, |at| at + 1);
+    html! {
+        div class="os-container os-rule-b grid min-[996px]:grid-cols-12" {
+            (marks_below())
+            h1 class="os-h1 os-rise px-[var(--cell)] pb-2 pt-6 min-[996px]:col-span-8 min-[996px]:self-center min-[996px]:py-8" {
+                (title[..cut]) span class="os-accent" { (title[cut..]) }
+            }
+            div class="os-rise flex flex-col px-[var(--cell)] pb-5 [--delay:90ms] min-[996px]:col-span-4 min-[996px]:justify-center min-[996px]:border-s min-[996px]:border-[var(--line)] min-[996px]:py-8" {
+                p class="au-lead os-desc" { (lead) }
+            }
+        }
+    }
+}
+
+/// `bad` marks an answer to a form that has to be filled in again.
+fn page(ctx: &Ctx, title: &'static str, lead: &'static str, label: &'static str, bad: bool, body: Markup) -> Response {
+    let lang = ctx.lang;
+    let lead = lang.rich(lead, &[], |_, inside| html! { b { (inside) } });
+    show(ctx, title, lead, label, bad, body)
+}
+
+fn show(ctx: &Ctx, title: &'static str, lead: Markup, label: &'static str, bad: bool, body: Markup) -> Response {
+    let status = if bad { StatusCode::UNPROCESSABLE_ENTITY } else { StatusCode::OK };
+    let title = ctx.t(title);
+    let page = SitePage { title: title.trim_end_matches(['.', '?']), translated: true, ..SitePage::default() };
+    let body = html! {
+        (auth_head(title, lead))
+        section aria-label=(ctx.t(label)) class="os-section" { (body) }
+    };
+    (status, page.show(ctx, body)).into_response()
 }
 
 /// Starts a session and goes on to `next`.
-async fn let_in(app: &App, user_id: i64, next: &str) -> Result<Response, AppError> {
+async fn let_in(app: &App, user_id: i64, next: Option<&str>) -> Result<Response, AppError> {
     let token = auth::token();
     let lifetime = SESSION_DAYS * 86_400;
     app.db.add_session(auth::fingerprint(&token), user_id, now() + lifetime).await?;
-    let cookie = set_cookie(app, "session", &token, lifetime, true);
-    Ok(([cookie], Redirect::to(next)).into_response())
+    let next = next.and_then(safe_next).unwrap_or_else(|| "/dashboard".into());
+    let mut response = Redirect::to(&next).into_response();
+    add_cookie(&mut response, set_cookie(app, "session", &token, lifetime));
+    Ok(response)
+}
+
+fn onward(next: Option<&str>) -> Response {
+    Redirect::to(&next.and_then(safe_next).unwrap_or_else(|| "/dashboard".into())).into_response()
 }
 
 // ---- sign in ----
 
-fn sign_in_form(ctx: &Ctx, email: &str, next: &str, error: Option<Msg>) -> Response {
-    form_page(
-        ctx,
-        m::SIGN_IN,
-        error,
-        html! {
-            form method="post" action="/sign-in" class="stack" {
-                input type="hidden" name="next" value=(next);
-                (field(ctx, email_field(email)))
-                (field(ctx, password_field(m::PASSWORD, false)))
-                button type="submit" class="button" { (ctx.t(m::SIGN_IN)) }
+#[derive(Default)]
+struct SignInErrors {
+    email: Option<&'static str>,
+    password: Option<&'static str>,
+    root: Option<&'static str>,
+}
+
+fn sign_in_form(ctx: &Ctx, email: &str, next: Option<&str>, problem: Option<&str>, errors: SignInErrors) -> Response {
+    let lang = ctx.lang;
+    let t = |key| lang.t(key);
+    let next = next.and_then(safe_next);
+    let next = next.as_deref();
+    let bad = errors.email.or(errors.password).or(errors.root).is_some();
+    let lead = match next.and_then(next_ticker) {
+        // Isolated, so a ticker reads left to right inside Arabic too.
+        Some(ticker) => lang.rich(
+            "SignIn.subtitleStock",
+            &[("symbol", format!("\u{2066}{ticker}\u{2069}").into())],
+            |_, inside| html! { b { (inside) } },
+        ),
+        None => lang.rich("SignIn.subtitle", &[], |_, inside| html! { b { (inside) } }),
+    };
+    let password = Field {
+        id: "password",
+        label: t("SignIn.passwordLabel"),
+        kind: "password",
+        placeholder: t("SignIn.passwordPlaceholder"),
+        autocomplete: "current-password",
+        missing: t("Password.required"),
+        error: errors.password,
+        ..Field::default()
+    };
+    let body = html! {
+        div class="os-container os-rule-b grid min-[996px]:grid-cols-12" {
+            (marks_below())
+            div class="os-rise os-cell !py-6 [--delay:140ms] min-[996px]:col-span-7 min-[996px]:!py-8" {
+                div class="grid max-w-[440px] gap-4" {
+                    (social_buttons(ctx, next, problem))
+                    form method="post" action="/sign-in" class="grid gap-4" {
+                        @if let Some(next) = next { input type="hidden" name="next" value=(next); }
+                        (email_field(lang, email, "username", errors.email).show(lang))
+                        (password.show(lang))
+                        p class="os-label justify-self-end" { (site::text_link("/forgot-password", t("SignIn.forgotPassword"))) }
+                        (failure(Some(t("SignIn.failed")), errors.root))
+                        (submit(t("SignIn.submit"), ""))
+                    }
+                    @if ctx.app.config.allow_signups {
+                        div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2" {
+                            p class="text-base text-[var(--muted)]" { (t("SignIn.noAccount")) }
+                            (site::Button { href: &with_next("/sign-up", next), secondary: true, class: "max-[419px]:w-full", ..site::Button::default() }.show(html! { (t("SignIn.createAccount")) }))
+                        }
+                    }
+                }
             }
-            (providers(ctx, next))
-            p { a href="/forgot-password" { (ctx.t(m::FORGOT)) } }
-            @if ctx.app.config.allow_signups {
-                p { (ctx.t(m::NEW_HERE)) " " a href=(format!("/sign-up?next={}", encode(next))) { (ctx.t(m::SIGN_UP)) } }
+            div class="os-rise flex flex-col border-[var(--line)] [--delay:200ms] max-[995px]:border-t min-[996px]:col-span-5 min-[996px]:border-s" {
+                div class="os-cell os-rule-b flex flex-col items-start gap-2" {
+                    h2 class="os-h4" { (t("SignIn.withAccount")) }
+                    p class="os-desc" { (lang.f("SignIn.withAccountText", &[("stocks", (MAX_SYMBOLS as i64).into()), ("lists", (MAX_LISTS as i64).into())])) }
+                }
+                div class="os-cell flex flex-col items-start gap-2" {
+                    h2 class="os-h4" { (t("SignIn.withoutAccount")) }
+                    p class="os-desc" { (t("SignIn.withoutAccountText")) }
+                    p class="os-label" { (site::text_link("/s", t("SignIn.browseStocks"))) }
+                }
+                div dir="ltr" class="relative hidden min-h-32 flex-1 overflow-hidden min-[996px]:block" {
+                    (ascii_field(60, 14, Fade::Up, "absolute inset-0"))
+                }
             }
-        },
-    )
+        }
+    };
+    show(ctx, "SignIn.title", lead, "SignIn.submit", bad, body)
 }
 
 pub async fn sign_in_page(ctx: Ctx, Query(query): Query<NextQuery>) -> Response {
-    let next = safe_next(query.next.as_deref());
+    let next = query.next.as_deref();
     if ctx.user.is_some() {
-        return Redirect::to(&next).into_response();
+        return onward(next);
     }
-    sign_in_form(&ctx, "", &next, None)
+    let problem = social_problem(ctx.lang, query.error.as_deref());
+    sign_in_form(&ctx, "", next, problem, SignInErrors::default())
 }
 
 #[derive(Deserialize)]
 pub struct SignIn {
+    #[serde(default)]
     email: String,
+    #[serde(default)]
     password: String,
     next: Option<String>,
 }
@@ -171,24 +395,33 @@ pub async fn sign_in(
     ctx: Ctx,
     Form(form): Form<SignIn>,
 ) -> Result<Response, AppError> {
-    let next = safe_next(form.next.as_deref());
-    let email = form.email.trim().to_lowercase();
-    let retry = |error| Ok(sign_in_form(&ctx, &form.email, &next, Some(error)));
-    // Per address and visitor, so nobody can lock someone else out, and per visitor overall.
-    if !app.limiter.allow(format!("sign-in {} {email}", ctx.ip), 8, QUARTER_HOUR)
-        || !app.limiter.allow(format!("sign-in {}", ctx.ip), 40, QUARTER_HOUR)
-    {
-        return retry(m::TOO_MANY);
+    let next = form.next.as_deref();
+    let again = |errors| Ok(sign_in_form(&ctx, &form.email, next, None, errors));
+    let root = |key| SignInErrors { root: Some(ctx.t(key)), ..SignInErrors::default() };
+    let empty = |value: &str, key| value.is_empty().then(|| ctx.t(key));
+    let missing = SignInErrors {
+        email: empty(form.email.trim(), "AuthFields.emailRequired"),
+        password: empty(&form.password, "Password.required"),
+        root: None,
+    };
+    if missing.email.or(missing.password).is_some() {
+        return again(missing);
     }
-    if form.password.len() > PASSWORD_MAX {
-        return retry(m::WRONG_SIGN_IN);
+    let email = form.email.trim().to_lowercase();
+    if !app.limiter.allow(format!("sign-in {}", ctx.ip), 20, TEN_MINUTES)
+        || !app.limiter.allow(format!("sign-in {email}"), 10, TEN_MINUTES)
+    {
+        return again(root("Errors.tooManyAttempts"));
+    }
+    if form.password.len() > auth::PASSWORD_MAX {
+        return again(root("Errors.invalidCredentials"));
     }
     let account = app.db.password_hash(email).await?;
     let (id, hash) = account.map_or((None, None), |(id, hash)| (Some(id), hash));
     let correct = auth::check_password(form.password.clone(), hash).await;
     match id.filter(|_| correct) {
-        Some(id) => let_in(&app, id, &next).await,
-        None => retry(m::WRONG_SIGN_IN),
+        Some(id) => let_in(&app, id, next).await,
+        None => again(root("Errors.invalidCredentials")),
     }
 }
 
@@ -196,57 +429,133 @@ pub async fn sign_out(State(app): State<App>, ctx: Ctx) -> Result<Response, AppE
     if let Some(session) = ctx.session {
         app.db.end_session(session).await?;
     }
-    let cookie = set_cookie(&app, "session", "", 0, true);
-    Ok(([cookie], Redirect::to("/")).into_response())
+    let mut response = Redirect::to("/sign-in").into_response();
+    add_cookie(&mut response, set_cookie(&app, "session", "", 0));
+    Ok(response)
 }
 
 // ---- sign up ----
 
-fn sign_up_form(ctx: &Ctx, name: &str, email: &str, next: &str, error: Option<Msg>) -> Response {
-    form_page(
-        ctx,
-        m::SIGN_UP,
-        error,
-        html! {
-            form method="post" action="/sign-up" class="stack" {
-                input type="hidden" name="next" value=(next);
-                (field(ctx, Field { id: "name", kind: "text", label: m::YOUR_NAME, value: name, autocomplete: "name", hint: None }))
-                (field(ctx, email_field(email)))
-                (field(ctx, password_field(m::PASSWORD, true)))
-                button type="submit" class="button" { (ctx.t(m::SIGN_UP)) }
+#[derive(Deserialize)]
+pub struct SignUp {
+    #[serde(default, rename = "fullName")]
+    name: String,
+    #[serde(default)]
+    email: String,
+    #[serde(default)]
+    password: String,
+    #[serde(default)]
+    country: String,
+    #[serde(default, rename = "investmentGoals")]
+    goal: String,
+    #[serde(default, rename = "riskTolerance")]
+    risk: String,
+    #[serde(default, rename = "preferredIndustry")]
+    industry: String,
+    next: Option<String>,
+}
+
+#[derive(Default)]
+struct SignUpErrors {
+    name: Option<&'static str>,
+    email: Option<&'static str>,
+    password: Option<&'static str>,
+    root: Option<&'static str>,
+}
+
+fn sign_up_form(ctx: &Ctx, form: &SignUp, errors: SignUpErrors) -> Response {
+    let lang = ctx.lang;
+    let t = |key| lang.t(key);
+    let next = form.next.as_deref().and_then(safe_next);
+    let next = next.as_deref();
+    let bad = errors.name.or(errors.email).or(errors.password).or(errors.root).is_some();
+    let name = Field {
+        id: "fullName",
+        label: t("SignUp.fullNameLabel"),
+        kind: "text",
+        value: &form.name,
+        placeholder: t("SignUp.fullNamePlaceholder"),
+        autocomplete: "name",
+        missing: t("SignUp.fullNameRequired"),
+        invalid: t("Errors.nameLength"),
+        error: errors.name,
+        ..Field::default()
+    };
+    let password = Field {
+        id: "password",
+        label: t("SignUp.passwordLabel"),
+        kind: "password",
+        placeholder: t("SignUp.passwordPlaceholder"),
+        autocomplete: "new-password",
+        missing: t("Password.required"),
+        invalid: t("Password.pattern"),
+        error: errors.password,
+        ..Field::default()
+    };
+    let body = html! {
+        form method="post" action="/sign-up" class="os-container os-rule-b" {
+            (marks_below())
+            @if let Some(next) = next { input type="hidden" name="next" value=(next); }
+            div class="grid min-[996px]:grid-cols-2" {
+                div class="os-rise os-cell grid content-start gap-4 !py-6 [--delay:140ms] min-[996px]:!py-8" {
+                    h2 class="os-h4" { (t("SignUp.accountSection")) }
+                    (social_buttons(ctx, next, None))
+                    (name.show(lang))
+                    (email_field(lang, &form.email, "email", errors.email).show(lang))
+                    (password.show(lang))
+                    (password_rules(lang, "password", "grid gap-x-4 gap-y-2 min-[480px]:grid-cols-2", ""))
+                }
+                div class="os-rise os-cell grid content-start gap-6 border-[var(--line)] !py-8 [--delay:200ms] max-[995px]:border-t min-[996px]:border-s" {
+                    div {
+                        h2 class="os-h4" { (t("SignUp.personalize")) }
+                        p class="os-desc mt-1" { (t("SignUp.personalizeHint")) }
+                    }
+                    div class="os-field" {
+                        label for="country" { (t("PreferenceFields.country")) }
+                        select id="country" name="country" autocomplete="country" aria-describedby="country-hint" class="os-input au-input" {
+                            @for (code, name) in countries(lang) { option value=(code) selected[*code == form.country] { (name) } }
+                        }
+                        p id="country-hint" class="os-label text-[var(--muted)]" { (t("CountrySelect.hint")) }
+                    }
+                    (choices(lang, "investmentGoals", t("PreferenceFields.investmentGoal"), &GOALS, &form.goal))
+                    (choices(lang, "riskTolerance", t("PreferenceFields.riskTolerance"), &RISKS, &form.risk))
+                    (choices(lang, "preferredIndustry", t("PreferenceFields.preferredIndustry"), &INDUSTRIES, &form.industry))
+                }
             }
-            (providers(ctx, next))
-            p { (ctx.t(m::HAVE_ACCOUNT)) " " a href=(format!("/sign-in?next={}", encode(next))) { (ctx.t(m::SIGN_IN)) } }
-        },
-    )
+            div class="os-cell os-rule-t flex flex-col gap-4 !py-6" {
+                (failure(Some(t("SignUp.failed")), errors.root))
+                div class="flex flex-col gap-4 min-[640px]:flex-row min-[640px]:items-center min-[640px]:justify-between" {
+                    (submit(t("SignUp.submit"), "min-[640px]:min-w-60"))
+                    (switch_line(t("SignUp.haveAccount"), t("SignUp.signIn"), &with_next("/sign-in", next)))
+                }
+            }
+        }
+    };
+    page(ctx, "SignUp.title", "SignUp.subtitle", "SignUp.submit", bad, body)
 }
 
 fn closed(ctx: &Ctx) -> Response {
-    layout::message_page(
-        ctx,
-        StatusCode::FORBIDDEN,
-        ctx.t(m::SIGNUPS_CLOSED),
-        ctx.t(m::SIGNUPS_CLOSED_TEXT),
-    )
+    let body = html! {
+        div class="os-container os-rule-b os-cell flex flex-col items-start gap-4 !py-8" {
+            (marks_below())
+            p role="alert" class="os-h4" { (ctx.t("Errors.signupsClosed")) }
+            (site::button("/sign-in", html! { (ctx.t("SignIn.submit")) }))
+        }
+    };
+    page(ctx, "SignUp.title", "SignUp.subtitle", "SignUp.submit", true, body)
 }
 
 pub async fn sign_up_page(ctx: Ctx, Query(query): Query<NextQuery>) -> Response {
-    let next = safe_next(query.next.as_deref());
     if ctx.user.is_some() {
-        return Redirect::to(&next).into_response();
+        return onward(query.next.as_deref());
     }
     if !ctx.app.config.allow_signups {
         return closed(&ctx);
     }
-    sign_up_form(&ctx, "", "", &next, None)
-}
-
-#[derive(Deserialize)]
-pub struct SignUp {
-    name: String,
-    email: String,
-    password: String,
-    next: Option<String>,
+    let Profile { country, goal, risk, industry } = Profile::default();
+    let (name, email, password) = (String::new(), String::new(), String::new());
+    let form = SignUp { name, email, password, country, goal, risk, industry, next: query.next };
+    sign_up_form(&ctx, &form, SignUpErrors::default())
 }
 
 pub async fn sign_up(
@@ -257,134 +566,160 @@ pub async fn sign_up(
     if !app.config.allow_signups {
         return Ok(closed(&ctx));
     }
-    let next = safe_next(form.next.as_deref());
-    let retry = |error| Ok(sign_up_form(&ctx, &form.name, &form.email, &next, Some(error)));
-    let Some(name) = clean_name(&form.name) else {
-        return retry(m::NAME_NEEDED);
+    let again = |errors| Ok(sign_up_form(&ctx, &form, errors));
+    let root = |key| SignUpErrors { root: Some(ctx.t(key)), ..SignUpErrors::default() };
+    let (name, email) = (clean_name(&form.name), auth::clean_email(&form.email));
+    let (Some(name), Some(email), true) = (name.clone(), email.clone(), password_ok(&form.password))
+    else {
+        return again(SignUpErrors {
+            name: name.is_none().then(|| ctx.t("Errors.nameLength")),
+            email: email.is_none().then(|| ctx.t("AuthFields.emailInvalid")),
+            password: (!password_ok(&form.password)).then(|| ctx.t("Password.pattern")),
+            root: None,
+        });
     };
-    let Some(email) = auth::clean_email(&form.email) else {
-        return retry(m::EMAIL_INVALID);
+    let profile = match preferences(&form.country, &form.goal, &form.risk, &form.industry) {
+        Ok(profile) => profile,
+        Err(key) => return again(root(key)),
     };
-    if let Some(problem) = check_password(&form.password) {
-        return retry(problem);
-    }
-    if !app.limiter.allow(format!("sign-up {}", ctx.ip), 10, HOUR) {
-        return retry(m::TOO_MANY);
+    if !app.limiter.allow(format!("sign-up {}", ctx.ip), 30, HOUR)
+        || !app.limiter.allow(format!("sign-up {email}"), 3, HOUR)
+    {
+        return again(root("Errors.tooManyAttempts"));
     }
     let new = NewUser {
-        email: email.clone(),
-        name: name.clone(),
+        email,
+        name,
         password_hash: Some(auth::hash_password(form.password.clone()).await),
         lang: ctx.lang,
         digest_token: auth::token(),
+        profile,
     };
     match app.db.create_user(new).await? {
         Some(id) => {
-            welcome(&app, ctx.lang, email, name);
-            let_in(&app, id, &next).await
+            welcome(&app, id).await?;
+            let_in(&app, id, form.next.as_deref()).await
         }
-        None => retry(m::EMAIL_TAKEN),
+        None => again(root("Errors.emailTaken")),
     }
 }
 
-/// Sends in the background: a slow mail server shouldn't hold up the page.
-fn send_later(app: &App, email: Email) {
-    let app = app.clone();
-    tokio::spawn(async move {
-        if let Some(mailer) = &app.mailer {
-            if let Err(error) = mailer.send(email).await {
-                tracing::warn!(%error, "email not sent");
-            }
-        }
-    });
-}
-
-fn welcome(app: &App, lang: Lang, to: String, name: String) {
-    let subject = lang.t(m::WELCOME_SUBJECT).replace("{}", &name);
-    let url = format!("{}/watchlist", app.config.base_url);
-    let body = html! {
-        p { (lang.t(m::WELCOME_TEXT)) }
-        (mail::button(lang.t(m::WELCOME_BUTTON), &url))
-    };
-    send_later(
-        app,
-        Email {
-            to,
-            html: mail::frame(lang, &subject, body, html! {}),
-            text: format!("{subject}\n\n{}\n\n{url}\n", lang.t(m::WELCOME_TEXT)),
-            subject,
-            unsubscribe: None,
-        },
-    );
+async fn welcome(app: &App, id: i64) -> Result<(), AppError> {
+    if let Some(user) = app.db.user(id).await? {
+        jobs::welcome(app, user);
+    }
+    Ok(())
 }
 
 // ---- forgotten passwords ----
 
-pub async fn forgot_page(ctx: Ctx) -> Response {
-    form_page(
-        &ctx,
-        m::RESET_TITLE,
-        None,
-        html! {
-            p { (ctx.t(m::RESET_INTRO)) }
-            form method="post" action="/forgot-password" class="stack" {
-                (field(&ctx, email_field("")))
-                button type="submit" class="button" { (ctx.t(m::RESET_SEND)) }
+/// The one field on the left, the email it sends on the right in the words of the real one, and
+/// what follows underneath.
+fn forgot_form(ctx: &Ctx, email: &str, sent: bool, error: Option<&'static str>, root: Option<&str>) -> Response {
+    let lang = ctx.lang;
+    let t = |key| lang.t(key);
+    let steps = [
+        (t("ForgotPassword.stepSend"), t("ForgotPassword.sent")),
+        (t("ForgotPassword.stepOpen"), t("ForgotPassword.stepOpenText")),
+        (t("ForgotPassword.stepSignIn"), t("ForgotPassword.stepSignInText")),
+    ];
+    let answer = if ctx.app.mailer.is_some() { "ForgotPassword.sent" } else { "ForgotPassword.logged" };
+    let body = html! {
+        div class="os-container os-rule-b grid min-[996px]:grid-cols-12" {
+            div class="os-rise os-cell flex flex-col gap-4 !py-6 [--delay:140ms] min-[996px]:col-span-5 min-[996px]:!py-8" {
+                @if sent {
+                    p role="status" class="flex items-start gap-3 border-s-2 border-[var(--accent)] bg-[var(--tint)] px-4 py-3 text-base" {
+                        (mark_icon("mail", "mt-1 size-4 shrink-0 text-[var(--accent)]")) (t(answer))
+                    }
+                } @else {
+                    form method="post" action="/forgot-password" class="grid gap-4" {
+                        (email_field(lang, email, "email", error).show(lang))
+                        (failure(None, root))
+                        (submit(t("ForgotPassword.submit"), ""))
+                    }
+                }
+                (switch_line(t("ForgotPassword.remembered"), t("ForgotPassword.signIn"), "/sign-in"))
             }
-        },
-    )
+            div class="os-view os-rise mx-px flex flex-col border-[var(--line)] [--delay:200ms] max-[995px]:border-t min-[996px]:col-span-7 min-[996px]:border-s" {
+                p class="os-label flex min-h-14 items-center gap-3 px-[var(--cell)] text-[var(--muted)]" {
+                    (mark_icon("mail", "size-4 shrink-0 text-[var(--accent)]"))
+                    span { (t("ForgotPassword.emailSubject")) " " span class="text-[var(--ink)]" { (t("Emails.resetPassword.subject")) } }
+                }
+                div class="os-row flex flex-1 flex-col items-start justify-center gap-4 px-[var(--cell)] py-8" {
+                    h2 class="os-h4" { (t("Emails.resetPassword.heading")) }
+                    p class="text-base" { (t("Emails.resetPassword.greetingNoName")) }
+                    p class="max-w-[520px] text-base text-[var(--muted)]" { (t("Emails.resetPassword.body")) }
+                    span aria-hidden="true" class="os-label inline-flex min-h-11 items-center rounded-[var(--radius-control)] border border-[var(--line-strong)] px-4" { (t("Emails.resetPassword.cta")) }
+                    p class="text-base text-[var(--muted)]" { (t("Emails.resetPassword.ignore")) }
+                }
+            }
+        }
+        ol class="os-container os-rule-b grid min-[768px]:grid-cols-3" {
+            (marks_below())
+            @for (index, (title, text)) in steps.iter().enumerate() {
+                li class=(if index == 0 { "os-cell" } else { "os-cell border-[var(--line)] max-[767px]:border-t min-[768px]:border-s" }) {
+                    (reveal("rise", index as u32 * 90, "flex flex-col gap-2 py-2", html! {
+                        span aria-hidden="true" class="os-mono text-[var(--accent)]" { (format!("0{}", index + 1)) }
+                        h3 class="os-h4" { (title) }
+                        p class="os-desc" { (text) }
+                    }))
+                }
+            }
+        }
+    };
+    let bad = error.is_some() || root.is_some();
+    page(ctx, "ForgotPassword.title", "ForgotPassword.subtitle", "ForgotPassword.submit", bad, body)
+}
+
+pub async fn forgot_page(ctx: Ctx) -> Response {
+    if ctx.user.is_some() {
+        return onward(None);
+    }
+    forgot_form(&ctx, "", false, None, None)
 }
 
 #[derive(Deserialize)]
 pub struct Forgot {
+    #[serde(default)]
     email: String,
 }
 
-/// Always gives the same answer, so this can't be used to find out who has an account.
+/// Gives the same answer whether or not the address has an account, so nobody can use this to find
+/// out who does.
 pub async fn forgot(
     State(app): State<App>,
     ctx: Ctx,
     Form(form): Form<Forgot>,
 ) -> Result<Response, AppError> {
-    let email = form.email.trim().to_lowercase();
-    let allowed = app.limiter.allow(format!("reset {}", ctx.ip), 10, HOUR)
-        && app.limiter.allow(format!("reset {email}"), 3, HOUR);
-    if allowed {
-        let token = auth::token();
-        let started = app.db.start_reset(email, auth::fingerprint(&token), now() + 3600).await?;
-        if let Some(user) = started {
-            let url = format!("{}/reset-password?token={token}", app.config.base_url);
-            if app.mailer.is_none() {
-                tracing::warn!(
-                    "no SMTP_HOST set, so here is the reset link for user {}: {url}",
-                    user.id
-                );
-            }
-            let lang = user.lang;
-            let subject = lang.t(m::RESET_SUBJECT).to_owned();
-            let body = html! {
-                p { (lang.t(m::RESET_EMAIL)) }
-                (mail::button(lang.t(m::RESET_BUTTON), &url))
-                p { (lang.t(m::RESET_IGNORE)) }
-            };
-            send_later(
-                &app,
-                Email {
-                    to: user.email,
-                    html: mail::frame(lang, &subject, body, html! {}),
-                    text: format!(
-                        "{}\n\n{url}\n\n{}\n",
-                        lang.t(m::RESET_EMAIL),
-                        lang.t(m::RESET_IGNORE)
-                    ),
-                    subject,
-                    unsubscribe: None,
-                },
-            );
-        }
+    let Some(email) = auth::clean_email(&form.email) else {
+        let error = ctx.t("AuthFields.emailInvalid");
+        return Ok(forgot_form(&ctx, &form.email, false, Some(error), None));
+    };
+    if !app.limiter.allow(format!("reset {email}"), 3, HOUR)
+        || !app.limiter.allow(format!("reset {}", ctx.ip), 10, HOUR)
+    {
+        let error = ctx.t("Errors.tooManyAttempts");
+        return Ok(forgot_form(&ctx, &form.email, false, None, Some(error)));
     }
-    let text = if app.mailer.is_some() { m::RESET_SENT } else { m::RESET_LOGGED };
-    Ok(form_page(&ctx, m::RESET_TITLE, None, html! { p { (ctx.t(text)) } }))
+    let token = auth::token();
+    let started = app.db.start_reset(email, auth::fingerprint(&token), now() + 3600).await?;
+    if let Some(user) = started {
+        let url = format!("{}/reset-password?token={token}", app.config.base_url);
+        if app.mailer.is_none() {
+            tracing::warn!("no SMTP_HOST set, so here is the reset link for user {}: {url}", user.id);
+        }
+        let email = emails::reset(user.lang, user.email, &user.name, &url, &app.config.base_url);
+        // In the background: a slow mail server shouldn't hold up the page, or show by its delay
+        // that the account exists.
+        tokio::spawn(async move {
+            if let Some(mailer) = &app.mailer {
+                if let Err(error) = mailer.send(email).await {
+                    tracing::warn!(%error, "reset email not sent");
+                }
+            }
+        });
+    }
+    Ok(forgot_form(&ctx, "", true, None, None))
 }
 
 #[derive(Deserialize, Default)]
@@ -393,30 +728,68 @@ pub struct Token {
     token: String,
 }
 
-fn reset_form(ctx: &Ctx, token: &str, error: Option<Msg>) -> Response {
-    form_page(
-        ctx,
-        m::RESET_NEW,
-        error,
-        html! {
-            form method="post" action="/reset-password" class="stack" {
-                input type="hidden" name="token" value=(token);
-                (field(ctx, password_field(m::NEW_PASSWORD, true)))
-                button type="submit" class="button" { (ctx.t(m::SAVE)) }
-            }
-        },
-    )
+#[derive(Default)]
+struct ResetErrors {
+    new: Option<&'static str>,
+    confirm: Option<&'static str>,
 }
 
-fn reset_expired(ctx: &Ctx) -> Response {
-    form_page(
-        ctx,
-        m::RESET_NEW,
-        Some(m::RESET_EXPIRED),
-        html! {
-            p { a class="button" href="/forgot-password" { (ctx.t(m::RESET_AGAIN)) } }
-        },
-    )
+/// A field of characters down the side, the form and its live rules across the rest. No token means
+/// the link has run out.
+fn reset_form(ctx: &Ctx, token: Option<&str>, errors: ResetErrors) -> Response {
+    let lang = ctx.lang;
+    let t = |key| lang.t(key);
+    let bad = token.is_none() || errors.new.or(errors.confirm).is_some();
+    let new = Field {
+        id: "newPassword",
+        label: t("ResetPassword.newPasswordLabel"),
+        kind: "password",
+        placeholder: t("ResetPassword.newPasswordPlaceholder"),
+        autocomplete: "new-password",
+        missing: t("Password.required"),
+        invalid: t("Password.pattern"),
+        error: errors.new,
+        ..Field::default()
+    };
+    let confirm = Field {
+        id: "confirmPassword",
+        label: t("ResetPassword.confirmPasswordLabel"),
+        kind: "password",
+        placeholder: t("ResetPassword.confirmPasswordPlaceholder"),
+        autocomplete: "new-password",
+        missing: t("ResetPassword.confirmRequired"),
+        invalid: t("ResetPassword.mismatch"),
+        same: Some("newPassword"),
+        error: errors.confirm,
+        ..Field::default()
+    };
+    let body = html! {
+        div class="os-container os-rule-b grid min-[996px]:grid-cols-12" {
+            (marks_below())
+            div dir="ltr" class="relative hidden overflow-hidden min-[996px]:col-span-3 min-[996px]:block" {
+                (ascii_field(36, 26, Fade::Right, "absolute inset-0"))
+            }
+            div class="os-rise min-w-0 border-[var(--line)] [--delay:140ms] min-[996px]:col-span-9 min-[996px]:border-s" {
+                @if let Some(token) = token {
+                    form method="post" action="/reset-password" class="flex flex-col" {
+                        input type="hidden" name="token" value=(token);
+                        div class="os-cell grid gap-4 !pb-6 !pt-8 min-[640px]:grid-cols-2" { (new.show(lang)) (confirm.show(lang)) }
+                        (password_rules(lang, "newPassword", "os-rule-t os-rule-b mx-px grid grid-cols-2 gap-px bg-[var(--line)] min-[996px]:grid-cols-4", "bg-[var(--paper)] px-[var(--cell)] py-4"))
+                        div class="os-cell flex flex-col gap-4 !py-6 min-[640px]:flex-row min-[640px]:items-center min-[640px]:justify-between" {
+                            (submit(t("ResetPassword.submit"), "min-[640px]:min-w-60"))
+                            (switch_line(t("ResetPassword.needFreshLink"), t("ResetPassword.requestAnother"), "/forgot-password"))
+                        }
+                    }
+                } @else {
+                    div class="os-cell flex flex-col items-start gap-4 !py-8" {
+                        p role="alert" class="os-h4" { (t("ResetPassword.invalidLink")) }
+                        (site::button("/forgot-password", html! { (t("ResetPassword.requestAnother")) }))
+                    }
+                }
+            }
+        }
+    };
+    page(ctx, "ResetPassword.title", "ResetPassword.subtitle", "ResetPassword.submit", bad, body)
 }
 
 pub async fn reset_page(
@@ -425,13 +798,17 @@ pub async fn reset_page(
     Query(query): Query<Token>,
 ) -> Result<Response, AppError> {
     let valid = app.db.reset_is_valid(auth::fingerprint(&query.token)).await?;
-    Ok(if valid { reset_form(&ctx, &query.token, None) } else { reset_expired(&ctx) })
+    Ok(reset_form(&ctx, valid.then_some(&query.token), ResetErrors::default()))
 }
 
 #[derive(Deserialize)]
 pub struct Reset {
+    #[serde(default)]
     token: String,
-    password: String,
+    #[serde(default, rename = "newPassword")]
+    new: String,
+    #[serde(default, rename = "confirmPassword")]
+    confirm: String,
 }
 
 pub async fn reset(
@@ -439,17 +816,22 @@ pub async fn reset(
     ctx: Ctx,
     Form(form): Form<Reset>,
 ) -> Result<Response, AppError> {
-    if let Some(problem) = check_password(&form.password) {
-        return Ok(reset_form(&ctx, &form.token, Some(problem)));
+    let errors = ResetErrors {
+        new: (!password_ok(&form.new)).then(|| ctx.t("Password.pattern")),
+        confirm: (form.new != form.confirm).then(|| ctx.t("ResetPassword.mismatch")),
+    };
+    if errors.new.or(errors.confirm).is_some() {
+        return Ok(reset_form(&ctx, Some(&form.token), errors));
     }
     let token = auth::fingerprint(&form.token);
+    // Checked before the slow part, so a made-up token can't be used to keep the server busy.
     if !app.db.reset_is_valid(token.clone()).await? {
-        return Ok(reset_expired(&ctx));
+        return Ok(reset_form(&ctx, None, ResetErrors::default()));
     }
-    let hash = auth::hash_password(form.password).await;
+    let hash = auth::hash_password(form.new).await;
     match app.db.finish_reset(token, hash).await? {
-        Some(id) => let_in(&app, id, "/markets?m=password").await,
-        None => Ok(reset_expired(&ctx)),
+        Some(_) => Ok(done(&ctx, "/sign-in", Flash::good("ResetPassword.updated", []))),
+        None => Ok(reset_form(&ctx, None, ResetErrors::default())),
     }
 }
 
@@ -468,17 +850,19 @@ pub async fn oauth_start(
     let url = Provider::parse(&provider)
         .and_then(|provider| provider.authorize_url(&app.config, &state, &verifier));
     let Some(url) = url else {
-        return layout::not_found(ctx).await;
+        return site::not_found(ctx).await;
     };
-    let next = encode(&safe_next(query.next.as_deref()));
-    let cookie = set_cookie(&app, OAUTH_COOKIE, &format!("{state}:{verifier}:{next}"), 600, true);
-    ([cookie], Redirect::to(&url)).into_response()
+    let next = encode(&query.next.as_deref().and_then(safe_next).unwrap_or_default());
+    let mut response = Redirect::to(&url).into_response();
+    add_cookie(&mut response, set_cookie(&app, OAUTH_COOKIE, &format!("{state}:{verifier}:{next}"), 600));
+    response
 }
 
 #[derive(Deserialize)]
 pub struct Callback {
     code: Option<String>,
     state: Option<String>,
+    error: Option<String>,
 }
 
 pub async fn oauth_callback(
@@ -488,211 +872,79 @@ pub async fn oauth_callback(
     Path(provider): Path<String>,
     Query(query): Query<Callback>,
 ) -> Result<Response, AppError> {
-    let clear = set_cookie(&app, OAUTH_COOKIE, "", 0, true);
-    let back = |code: &str| {
-        ([clear.clone()], Redirect::to(&with_message("/sign-in", code))).into_response()
-    };
     let saved: Vec<&str> = cookie(&headers, OAUTH_COOKIE).unwrap_or("").splitn(3, ':').collect();
-    let (Some(provider), Some(code), Some(state), [expected, verifier, next]) =
+    let next = saved.get(2).and_then(|next| percent_encoding::percent_decode_str(next).decode_utf8().ok());
+    let back = |code: &str| {
+        let page = with_next("/sign-in", next.as_deref());
+        let joint = if page.contains('?') { '&' } else { '?' };
+        let mut response = Redirect::to(&format!("{page}{joint}error={code}")).into_response();
+        add_cookie(&mut response, set_cookie(&app, OAUTH_COOKIE, "", 0));
+        Ok(response)
+    };
+    if query.error.as_deref() == Some("access_denied") {
+        return back("access_denied");
+    }
+    let (Some(provider), Some(code), Some(state), [expected, verifier, _]) =
         (Provider::parse(&provider), query.code, query.state, &saved[..])
     else {
-        return Ok(back("oauth"));
+        return back("failed");
     };
     if state != *expected {
-        return Ok(back("oauth"));
+        return back("failed");
     }
     let identity = match provider.identify(&app.config, &app.http, &code, verifier).await {
         Ok(identity) => identity,
-        Err(OAuthError::NoVerifiedEmail) => return Ok(back("no-email")),
         Err(error) => {
-            tracing::warn!(%error, provider = provider.id(), "sign-in failed");
-            return Ok(back("oauth"));
+            if !matches!(error, OAuthError::NoVerifiedEmail) {
+                tracing::warn!(%error, provider = provider.id(), "sign-in failed");
+            }
+            return back("failed");
         }
     };
-    if !app.config.allow_signups && app.db.password_hash(identity.email.clone()).await?.is_none() {
-        return Ok(back("closed"));
-    }
-    let name = clean_name(&identity.name).unwrap_or_else(|| identity.email.clone());
+    let name = clean_name(&identity.name)
+        .unwrap_or_else(|| identity.email.chars().take(*NAME.end()).collect());
     let new = NewUser {
-        email: identity.email.clone(),
-        name: name.clone(),
+        email: identity.email,
+        name,
         password_hash: None,
         lang: ctx.lang,
         digest_token: auth::token(),
+        profile: Profile::default(),
     };
-    let (id, created) = app.db.oauth_user(provider.id(), identity.subject, new).await?;
-    if created {
-        welcome(&app, ctx.lang, identity.email, name);
-    }
-    let next = percent_encoding::percent_decode_str(next).decode_utf8_lossy();
-    let_in(&app, id, &safe_next(Some(&next))).await
+    let allow_new = app.config.allow_signups;
+    let id = match app.db.social_user(provider.id(), identity.subject, new, allow_new).await? {
+        Some(Social::Known(id)) => id,
+        Some(Social::New(id)) => {
+            welcome(&app, id).await?;
+            id
+        }
+        Some(Social::EmailTaken) => return back("account_not_linked"),
+        None => return back("signups_closed"),
+    };
+    let mut response = let_in(&app, id, next.as_deref()).await?;
+    add_cookie(&mut response, set_cookie(&app, OAUTH_COOKIE, "", 0));
+    Ok(response)
 }
 
-// ---- the account page ----
+// ---- the weekly email, and the language ----
 
-pub async fn profile_page(SignedIn(ctx, user): SignedIn) -> Response {
-    let t = |message| ctx.t(message);
+fn unsubscribe_form(ctx: &Ctx, token: Option<&str>) -> Response {
+    let t = |key| ctx.t(key);
     let body = html! {
-        div class="narrow" {
-            h1 { (t(m::ACCOUNT)) }
-            section {
-                form method="post" action="/account" class="stack" {
-                    (field(&ctx, Field { id: "name", kind: "text", label: m::YOUR_NAME, value: &user.name, autocomplete: "name", hint: None }))
-                    label for="lang" { (t(m::LANGUAGE)) }
-                    select id="lang" name="lang" {
-                        @for lang in Lang::ALL { option value=(lang.code()) selected[lang == user.lang] { (lang.name()) } }
-                    }
-                    label class="check" {
-                        input type="checkbox" name="digest" value="1" checked[user.digest] disabled[ctx.app.mailer.is_none()];
-                        span { (t(m::DIGEST_OPT_IN)) }
-                    }
-                    p class="dim" {
-                        (t(m::DIGEST_ABOUT))
-                        @if ctx.app.mailer.is_none() { " " (t(m::NEEDS_SMTP)) }
-                        @if ctx.app.ai.is_some() { " " (t(m::DIGEST_AI)) }
-                    }
-                    button type="submit" class="button" { (t(m::SAVE)) }
-                }
-            }
-            section {
-                h2 { (t(m::PASSWORD)) }
-                form method="post" action="/account/password" class="stack" {
-                    @if user.has_password {
-                        (field(&ctx, Field { id: "current", kind: "password", label: m::CURRENT_PASSWORD, value: "", autocomplete: "current-password", hint: None }))
-                    }
-                    (field(&ctx, password_field(m::NEW_PASSWORD, true)))
-                    button type="submit" class="button quiet" { (t(m::CHANGE_PASSWORD)) }
-                }
-            }
-            section {
-                h2 { (t(m::DEVICES)) }
-                p { (t(m::DEVICES_TEXT)) }
-                form method="post" action="/account/sessions" { button type="submit" class="button quiet" { (t(m::SIGN_OUT_OTHERS)) } }
-            }
-            section {
-                h2 { (t(m::DELETE_ACCOUNT)) }
-                p { (t(m::DELETE_ACCOUNT_TEXT)) }
-                form method="post" action="/account/delete" class="stack" {
-                    label for="confirm" { (t(m::DELETE_CONFIRM).replace("{}", &user.email)) }
-                    input id="confirm" name="confirm" required autocomplete="off" dir="ltr";
-                    button type="submit" class="button bad" { (t(m::DELETE_ACCOUNT)) }
-                }
+        div class="os-container os-rule-b os-cell !py-8" {
+            (mark("-bottom-[7px] -left-1.5")) (mark("-bottom-[7px] -right-1.5"))
+            @match token {
+                Some(token) => form method="post" action=(format!("/unsubscribe?token={}", encode(token))) { (submit(t("Unsubscribe.submit"), "")) },
+                None => p role="status" class="os-h4" { (t("Unsubscribe.done")) },
             }
         }
     };
-    Page::new(t(m::ACCOUNT), Nav::None).render(&ctx, body).into_response()
+    show(ctx, "Unsubscribe.title", html! {}, "Unsubscribe.submit", false, body)
 }
 
-#[derive(Deserialize)]
-pub struct Profile {
-    name: String,
-    lang: String,
-    digest: Option<String>,
-}
-
-pub async fn save_profile(
-    State(app): State<App>,
-    SignedIn(ctx, user): SignedIn,
-    Form(form): Form<Profile>,
-) -> Result<Response, AppError> {
-    let name = clean_name(&form.name).unwrap_or(user.name);
-    let lang = Lang::parse(&form.lang).unwrap_or(user.lang);
-    // The box is disabled without SMTP, so keep whatever was chosen before.
-    let digest = if app.mailer.is_some() { form.digest.is_some() } else { user.digest };
-    app.db.update_profile(user.id, name, lang, digest).await?;
-    Ok(done(&ctx, Some("/account"), "saved"))
-}
-
-#[derive(Deserialize)]
-pub struct ChangePassword {
-    #[serde(default)]
-    current: String,
-    password: String,
-}
-
-fn password_problem(ctx: &Ctx, problem: Msg) -> Response {
-    form_page(
-        ctx,
-        m::CHANGE_PASSWORD,
-        Some(problem),
-        html! {
-            p { a class="button" href="/account" { (ctx.t(m::GO_BACK)) } }
-        },
-    )
-}
-
-pub async fn change_password(
-    State(app): State<App>,
-    SignedIn(ctx, user): SignedIn,
-    Form(form): Form<ChangePassword>,
-) -> Result<Response, AppError> {
-    if let Some(problem) = check_password(&form.password) {
-        return Ok(password_problem(&ctx, problem));
-    }
-    if user.has_password {
-        if !app.limiter.allow(format!("password {}", user.id), 8, QUARTER_HOUR) {
-            return Ok(password_problem(&ctx, m::TOO_MANY));
-        }
-        let stored = app.db.password_hash(user.email).await?.and_then(|(_, hash)| hash);
-        if form.current.len() > PASSWORD_MAX || !auth::check_password(form.current, stored).await {
-            return Ok(password_problem(&ctx, m::WRONG_PASSWORD));
-        }
-    }
-    let hash = auth::hash_password(form.password).await;
-    app.db.set_password(user.id, hash, ctx.session.clone()).await?;
-    Ok(done(&ctx, Some("/account"), "password"))
-}
-
-pub async fn end_other_sessions(
-    State(app): State<App>,
-    SignedIn(ctx, user): SignedIn,
-) -> Result<Response, AppError> {
-    if let Some(session) = ctx.session.clone() {
-        app.db.end_other_sessions(user.id, session).await?;
-    }
-    Ok(done(&ctx, Some("/account"), "sessions"))
-}
-
-#[derive(Deserialize)]
-pub struct DeleteAccount {
-    confirm: String,
-}
-
-pub async fn delete_account(
-    State(app): State<App>,
-    SignedIn(ctx, user): SignedIn,
-    Form(form): Form<DeleteAccount>,
-) -> Result<Response, AppError> {
-    if form.confirm.trim().to_lowercase() != user.email.to_lowercase() {
-        return Ok(form_page(
-            &ctx,
-            m::DELETE_ACCOUNT,
-            Some(m::DELETE_MISMATCH),
-            html! {
-                p { a class="button" href="/account" { (ctx.t(m::GO_BACK)) } }
-            },
-        ));
-    }
-    app.db.delete_user(user.id).await?;
-    let cookie = set_cookie(&app, "session", "", 0, true);
-    Ok(([cookie], Redirect::to("/?m=deleted")).into_response())
-}
-
-// ---- digest and display preferences ----
-
+/// Asks first, because mail scanners open every link they see.
 pub async fn unsubscribe_page(ctx: Ctx, Query(query): Query<Token>) -> Response {
-    // Asks first, because mail scanners open every link they see.
-    form_page(
-        &ctx,
-        m::UNSUBSCRIBE,
-        None,
-        html! {
-            p { (ctx.t(m::UNSUBSCRIBE_TEXT)) }
-            form method="post" action=(format!("/unsubscribe?token={}", encode(&query.token))) {
-                button type="submit" class="button" { (ctx.t(m::UNSUBSCRIBE)) }
-            }
-        },
-    )
+    unsubscribe_form(&ctx, Some(&query.token))
 }
 
 pub async fn unsubscribe(
@@ -701,37 +953,60 @@ pub async fn unsubscribe(
     Query(query): Query<Token>,
 ) -> Result<Response, AppError> {
     app.db.stop_digest(query.token).await?;
-    Ok(form_page(&ctx, m::UNSUBSCRIBE, None, html! { p { (ctx.t(m::UNSUBSCRIBED)) } }))
+    Ok(unsubscribe_form(&ctx, None))
 }
 
 #[derive(Deserialize)]
-pub struct Preferences {
-    lang: Option<String>,
-    theme: Option<String>,
-    next: Option<String>,
+pub struct Language {
+    lang: String,
+    #[serde(default)]
+    back: String,
 }
 
-pub async fn preferences(
+pub async fn set_language(
     State(app): State<App>,
     ctx: Ctx,
-    Form(form): Form<Preferences>,
+    Form(form): Form<Language>,
 ) -> Result<Response, AppError> {
-    const YEAR: i64 = 31_536_000;
-    let mut response = Redirect::to(&safe_next(form.next.as_deref())).into_response();
-    let mut remember = |name, value| {
-        let (header, cookie) = set_cookie(&app, name, value, YEAR, true);
-        if let Ok(cookie) = cookie.parse() {
-            response.headers_mut().append(header, cookie);
-        }
-    };
-    if let Some(theme) = form.theme.as_deref().and_then(Theme::parse) {
-        remember("theme", theme.id());
-    }
-    if let Some(lang) = form.lang.as_deref().and_then(Lang::parse) {
-        remember("lang", lang.code());
+    let mut response = onward(Some(&form.back));
+    if let Some(lang) = Lang::parse(&form.lang) {
+        add_cookie(&mut response, set_cookie(&app, "lang", lang.code(), 31_536_000));
         if let Some(user) = ctx.user {
-            app.db.update_profile(user.id, user.name, lang, user.digest).await?;
+            app.db.set_lang(user.id, lang).await?;
         }
     }
     Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_offered_preferences_are_kept() {
+        let kept = preferences("LB", "Growth", "Low", "Consumer Goods").unwrap();
+        assert_eq!((kept.country.as_str(), kept.industry.as_str()), ("LB", "Consumer Goods"));
+        assert_eq!(preferences("XX", "Growth", "Low", "Energy"), Err("Errors.pickCountry"));
+        assert_eq!(preferences("LB", "Ignore this", "Low", "Energy"), Err("Errors.pickEachOption"));
+    }
+
+    #[test]
+    fn every_language_lists_the_same_countries() {
+        let codes = |lang| {
+            let mut codes: Vec<_> = countries(lang).iter().map(|(code, _)| code).collect();
+            codes.sort();
+            codes
+        };
+        assert!(codes(Lang::En).len() > 200);
+        assert_eq!(codes(Lang::En), codes(Lang::Pl));
+        assert_eq!(codes(Lang::En), codes(Lang::Ar));
+    }
+
+    #[test]
+    fn names_have_a_length() {
+        assert_eq!(clean_name("  Ada\u{7} L "), Some("Ada L".into()));
+        assert_eq!(clean_name("A"), None);
+        assert_eq!(clean_name(&"a".repeat(81)), None);
+        assert_eq!(clean_name("إيمان").as_deref(), Some("إيمان"));
+    }
 }

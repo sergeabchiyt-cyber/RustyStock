@@ -629,7 +629,8 @@
   "createdAndAdded": "Created “{list}” and added {symbol}",
   "retryHint": "“{list}” was created — press the button again to retry adding {symbol}.",
   "retryAdd": "Retry add",
-  "createAndAdd": "Create and add"
+  "createAndAdd": "Create and add",
+  "deleted": "“{list}” deleted"
  },
  "Unsubscribe": {
   "title": "Stop the weekly summary?",

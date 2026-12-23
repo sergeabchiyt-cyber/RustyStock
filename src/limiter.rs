@@ -12,6 +12,11 @@ pub struct Limiter(Mutex<HashMap<String, (Instant, Duration, u32)>>);
 impl Limiter {
     /// Counts one attempt. Returns false once `max` attempts were made within `window`.
     pub fn allow(&self, key: String, max: u32, window: Duration) -> bool {
+        self.spend(key, 1, max, window)
+    }
+
+    /// Counts `cost` attempts at once.
+    pub fn spend(&self, key: String, cost: u32, max: u32, window: Duration) -> bool {
         let mut windows = self.0.lock().expect("limiter lock");
         let now = Instant::now();
         if windows.len() > 20_000 {
@@ -21,7 +26,7 @@ impl Limiter {
         if now.duration_since(entry.0) >= entry.1 {
             *entry = (now, window, 0);
         }
-        entry.2 = entry.2.saturating_add(1);
+        entry.2 = entry.2.saturating_add(cost);
         entry.2 <= max
     }
 }
