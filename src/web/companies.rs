@@ -98,7 +98,9 @@ pub async fn directory(ctx: Ctx, Query(query): Query<Search>) -> Response {
         .collect();
 
     let title = "US stocks: every S&P 500 and Nasdaq-100 company";
-    let description = format!("Find any of {total} S&P 500 and Nasdaq-100 companies by name, ticker, industry or sector. Each page has the basics; a free account opens the chart, news, financials and filings.");
+    let description = format!(
+        "Find any of {total} S&P 500 and Nasdaq-100 companies by name, ticker, industry or sector. Each page has the basics; a free account opens the chart, news, financials and filings."
+    );
     let lead = html! { b { "Every S&P 500 and " span class="whitespace-nowrap" { "Nasdaq-100" } " company is here." } " Open one for the basics. A free account opens its chart, news and filings." };
     let body = html! {
         (page_head("Find a", "company.", lead, None))
@@ -199,7 +201,11 @@ const WATCHLIST: Inside = ("Your watchlist", "Up to 50 companies, in named lists
 /// alerts there, and no chart where TradingView refuses it.
 fn inside(us: bool, chart: bool, alerts: bool) -> Vec<Inside> {
     if us {
-        let when = if alerts { "At your price or a moving average" } else { "On a server in realtime mode" };
+        let when = if alerts {
+            "At your price or a moving average"
+        } else {
+            "On a server in realtime mode"
+        };
         return vec![
             CHART,
             ("Price and key figures", "Market cap, P/E, EPS, dividend yield"),
@@ -211,7 +217,13 @@ fn inside(us: bool, chart: bool, alerts: bool) -> Vec<Inside> {
             ("Price alerts", when),
         ];
     }
-    let mut found = vec![("Price", "Delayed or end of day"), TECHNICALS, ("Company profile", "What the company does"), FINANCIALS, WATCHLIST];
+    let mut found = vec![
+        ("Price", "Delayed or end of day"),
+        TECHNICALS,
+        ("Company profile", "What the company does"),
+        FINANCIALS,
+        WATCHLIST,
+    ];
     if chart {
         found.insert(0, CHART);
     }
@@ -237,7 +249,8 @@ fn day(filing: &Filing) -> String {
 
 pub async fn company(ctx: Ctx, Path(raw): Path<String>) -> Response {
     let ticker = tickers::find(&raw);
-    let Some(symbol) = ticker.map(|ticker| ticker.symbol.clone()).or_else(|| elsewhere(&raw)) else {
+    let Some(symbol) = ticker.map(|ticker| ticker.symbol.clone()).or_else(|| elsewhere(&raw))
+    else {
         return site::not_found(ctx).await;
     };
     // The page doesn't wait long for the SEC. Without an answer it doesn't mention reports at all.
@@ -261,13 +274,21 @@ pub async fn company(ctx: Ctx, Path(raw): Path<String>) -> Response {
         ),
     };
     let title = match ticker {
-        Some(_) => format!("{name} ({symbol}) stock: {}", if facts.is_some() { "sector, index and latest SEC reports" } else { "exchange, sector and index" }),
+        Some(_) => format!(
+            "{name} ({symbol}) stock: {}",
+            if facts.is_some() {
+                "sector, index and latest SEC reports"
+            } else {
+                "exchange, sector and index"
+            }
+        ),
         None => format!("{symbol} stock"),
     };
 
     let sector_link = |ticker: &Ticker| html! { a href=(format!("/s#{}", sector_anchor(&ticker.sector))) class="os-link os-link--ink" { (ticker.sector) } };
     let exchange = ticker.map_or(venue, |ticker| ticker.exchange.as_str());
-    let mut about = vec![("Exchange", html! { (if exchange.is_empty() { "Not listed" } else { exchange }) })];
+    let mut about =
+        vec![("Exchange", html! { (if exchange.is_empty() { "Not listed" } else { exchange }) })];
     match ticker {
         Some(ticker) => {
             about.push(("Sector", sector_link(ticker)));
@@ -277,7 +298,8 @@ pub async fn company(ctx: Ctx, Path(raw): Path<String>) -> Response {
         None => about.push(("Ticker", html! { (symbol) })),
     }
     if let Some(facts) = &facts {
-        let filing = |filing: &Option<Filing>| html! { (filing.as_ref().map_or("Not listed".into(), day)) };
+        let filing =
+            |filing: &Option<Filing>| html! { (filing.as_ref().map_or("Not listed".into(), day)) };
         about.push(("Annual report", filing(&facts.annual)));
         about.push(("Quarterly report", filing(&facts.quarterly)));
     }
@@ -384,7 +406,13 @@ fn section(index: u32, total: u32, label: &str, title: &str, accent: &str, body:
     }
 }
 
-fn about_cells(ticker: Option<&Ticker>, symbol: &str, intro: &str, chart: bool, reports: bool) -> Markup {
+fn about_cells(
+    ticker: Option<&Ticker>,
+    symbol: &str,
+    intro: &str,
+    chart: bool,
+    reports: bool,
+) -> Markup {
     let mut questions = vec![(
         format!("Where is the {symbol} {}price?", if chart { "chart and " } else { "" }),
         format!(
@@ -458,7 +486,8 @@ fn structured(ctx: &Ctx, ticker: Option<&Ticker>, symbol: &str, name: &str, path
             json!({ "@type": "ListItem", "position": at + 1, "name": name, "item": format!("{base}{path}") })
         })
         .collect();
-    let url = ticker.map_or_else(|| format!("{base}{path}"), |ticker| edgar::browse_url(&ticker.cik));
+    let url =
+        ticker.map_or_else(|| format!("{base}{path}"), |ticker| edgar::browse_url(&ticker.cik));
     json!({
         "@context": "https://schema.org",
         "@graph": [

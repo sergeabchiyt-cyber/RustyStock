@@ -135,9 +135,7 @@ pub async fn guide(ctx: Ctx, Path(slug): Path<String>) -> Result<Response, AppEr
     };
     let base = &ctx.app.config.base_url;
     let path = format!("/compare/{slug}");
-    let crumb = |position: u32, name: &str, path: &str| {
-        json!({ "@type": "ListItem", "position": position, "name": name, "item": format!("{base}{path}") })
-    };
+    let crumb = |position: u32, name: &str, path: &str| json!({ "@type": "ListItem", "position": position, "name": name, "item": format!("{base}{path}") });
     let questions: Vec<_> = guide
         .faqs
         .iter()

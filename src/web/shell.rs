@@ -266,8 +266,10 @@ fn tab_bar(ctx: &Ctx) -> Markup {
 
 /// One result of the search palette.
 pub fn search_hit(hit: &Hit, at: usize) -> Markup {
-    let about: Vec<&str> =
-        [hit.exchange.as_str(), hit.kind.as_str()].into_iter().filter(|text| !text.is_empty()).collect();
+    let about: Vec<&str> = [hit.exchange.as_str(), hit.kind.as_str()]
+        .into_iter()
+        .filter(|text| !text.is_empty())
+        .collect();
     html! {
         li role="option" id=(format!("hit-{at}")) data-symbol=(hit.symbol) data-name=(hit.name)
             class="search-item-link group flex items-center gap-2 px-2 aria-selected:bg-hover" {

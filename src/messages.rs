@@ -312,7 +312,8 @@ mod tests {
     #[test]
     fn formats_like_intl_messageformat() {
         // Printed by the ICU library OpenStock uses, from its own messages.
-        let cases: Vec<(String, String, String, serde_json::Map<String, Value>, String)> =
+        type Case = (String, String, String, serde_json::Map<String, Value>, String);
+        let cases: Vec<Case> =
             serde_json::from_str(include_str!("../tests/fixtures/messages.json")).unwrap();
         assert!(cases.len() > 400);
         for (lang, key, message, args, expected) in cases {

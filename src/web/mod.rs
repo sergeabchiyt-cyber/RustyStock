@@ -3,8 +3,8 @@
 mod account;
 mod api;
 mod assets;
-mod compare;
 mod companies;
+mod compare;
 mod dashboard;
 mod icons;
 mod info;
@@ -391,8 +391,12 @@ pub fn add_cookie(response: &mut Response, cookie: String) {
 
 /// Goes to one of the app's pages, or home when `to` isn't one, with a message to show there.
 pub fn done(ctx: &Ctx, to: &str, flash: Flash) -> Response {
-    let to = safe_next(to).unwrap_or_else(|| "/dashboard".into());
-    let mut response = Redirect::to(&to).into_response();
+    go(ctx, &safe_next(to).unwrap_or_else(|| "/dashboard".into()), flash)
+}
+
+/// The same for an address that didn't come from the visitor.
+pub fn go(ctx: &Ctx, to: &str, flash: Flash) -> Response {
+    let mut response = Redirect::to(to).into_response();
     add_cookie(&mut response, set_cookie(&ctx.app, FLASH, &flash.pack(), 60));
     response
 }

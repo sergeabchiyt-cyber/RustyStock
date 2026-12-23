@@ -173,13 +173,14 @@ pub fn welcome(app: &Arc<AppState>, user: User) {
             Some(ai) => ai
                 .write(&welcome_prompt(&user))
                 .await
-                .inspect_err(|error| tracing::warn!(error, "the welcome email uses the standard text"))
+                .inspect_err(|error| {
+                    tracing::warn!(error, "the welcome email uses the standard text")
+                })
                 .ok(),
             None => None,
         };
         let base = &app.config.base_url;
-        let email =
-            emails::welcome(user.lang, user.email, &user.name, written.as_deref(), base);
+        let email = emails::welcome(user.lang, user.email, &user.name, written.as_deref(), base);
         let Some(mailer) = &app.mailer else { return };
         if let Err(error) = mailer.send(email).await {
             tracing::warn!(%error, user = user.id, "welcome email failed");

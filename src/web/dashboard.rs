@@ -63,11 +63,10 @@ pub async fn show(
     let mut wanted: Vec<String> = market.pulse.iter().map(|tile| tile.symbol.clone()).collect();
     wanted.extend(symbols_of(market).into_iter().map(|(symbol, _)| symbol.to_owned()));
     let native: Vec<String> = market.pulse.iter().filter_map(|tile| tile.finnhub.clone()).collect();
-    let (lists, quotes, daily) = tokio::join!(
-        Page::load_lists(&ctx, &user),
-        app.market.quotes(&native),
-        async { if market.yahoo { app.market.daily(&wanted).await } else { HashMap::new() } },
-    );
+    let (lists, quotes, daily) =
+        tokio::join!(Page::load_lists(&ctx, &user), app.market.quotes(&native), async {
+            if market.yahoo { app.market.daily(&wanted).await } else { HashMap::new() }
+        },);
     let lists = lists?;
 
     let source = html! {
@@ -81,8 +80,10 @@ pub async fn show(
             }
         }
     };
-    let quotes_box = |class| {
-        Panel { title: lang.t("Dashboard.quotesTitle"), body_class: class, ..Panel::default() }
+    let quotes_box = |class| Panel {
+        title: lang.t("Dashboard.quotesTitle"),
+        body_class: class,
+        ..Panel::default()
     };
     let quotes_widget = || widget("market-quotes", "h-[560px]", market_quotes(lang, market));
     let heatmap = heatmap(lang, market);
@@ -326,7 +327,8 @@ fn market_overview(lang: Lang, market: &Market) -> Value {
         .groups
         .iter()
         .map(|group| {
-            let symbols: Vec<_> = group.symbols.iter().map(|(s, d)| json!({ "s": s, "d": d })).collect();
+            let symbols: Vec<_> =
+                group.symbols.iter().map(|(s, d)| json!({ "s": s, "d": d })).collect();
             json!({ "title": group_title(lang, &group.title), "symbols": symbols })
         })
         .collect();
@@ -356,8 +358,11 @@ fn market_quotes(lang: Lang, market: &Market) -> Value {
         .groups
         .iter()
         .map(|group| {
-            let symbols: Vec<_> =
-                group.symbols.iter().map(|(name, d)| json!({ "name": name, "displayName": d })).collect();
+            let symbols: Vec<_> = group
+                .symbols
+                .iter()
+                .map(|(name, d)| json!({ "name": name, "displayName": d }))
+                .collect();
             json!({ "name": group_title(lang, &group.title), "symbols": symbols })
         })
         .collect();

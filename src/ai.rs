@@ -112,15 +112,15 @@ impl AiClient {
                 .post(format!("{base_url}/{model}:generateContent"))
                 .header("x-goog-api-key", key)
                 .json(&json!({"contents": [{"role": "user", "parts": [{"text": prompt}]}]})),
-            Style::OpenAi => self
-                .http
-                .post(format!("{base_url}/chat/completions"))
-                .bearer_auth(key)
-                .json(&json!({
-                    "model": model,
-                    "messages": [{"role": "user", "content": prompt}],
-                    "temperature": 0.7,
-                })),
+            Style::OpenAi => {
+                self.http.post(format!("{base_url}/chat/completions")).bearer_auth(key).json(
+                    &json!({
+                        "model": model,
+                        "messages": [{"role": "user", "content": prompt}],
+                        "temperature": 0.7,
+                    }),
+                )
+            }
         };
         let response = request.send().await.map_err(|e| e.without_url().to_string())?;
         if !response.status().is_success() {

@@ -30,16 +30,24 @@ const ANCHORS: [(&str, &str); 5] = [
 pub fn mark_icon(name: &str, class: &str) -> Markup {
     let body = match name {
         "search" => r#"<circle cx="7" cy="7" r="4.5"/><path d="m10.500 10.500 3.500 3.500"/>"#,
-        "copy" => r#"<rect x="5.500" y="5.500" width="8" height="8" rx="1.500"/><path d="M10.500 3.500v-1h-8v8h1"/>"#,
+        "copy" => {
+            r#"<rect x="5.500" y="5.500" width="8" height="8" rx="1.500"/><path d="M10.500 3.500v-1h-8v8h1"/>"#
+        }
         "check" => r#"<path d="m3 8.500 3.200 3.200L13 4.800"/>"#,
         "plus" => r#"<path d="M8 3v10M3 8h10"/>"#,
         "minus" => r#"<path d="M3 8h10"/>"#,
         "close" => r#"<path d="m4 4 8 8M12 4l-8 8"/>"#,
         "menu" => r#"<path d="M2 5h12M2 11h12"/>"#,
-        "mail" => r#"<rect x="1.750" y="3.250" width="12.500" height="9.500" rx="1.500"/><path d="m2.500 4.500 5.500 4 5.500-4"/>"#,
+        "mail" => {
+            r#"<rect x="1.750" y="3.250" width="12.500" height="9.500" rx="1.500"/><path d="m2.500 4.500 5.500 4 5.500-4"/>"#
+        }
         "bell" => r#"<path d="M4 11V7a4 4 0 0 1 8 0v4l1 1H3l1-1ZM6.800 14h2.400"/>"#,
-        "code" => r#"<path d="m5 4.500-3.500 3.500L5 11.500M11 4.500l3.500 3.500-3.500 3.500M9.200 3 6.800 13"/>"#,
-        "star" => r#"<path d="m8 1.800 1.900 3.900 4.300.6-3.100 3 .7 4.300L8 11.600l-3.800 2 .7-4.300-3.100-3 4.300-.6L8 1.800Z"/>"#,
+        "code" => {
+            r#"<path d="m5 4.500-3.500 3.500L5 11.500M11 4.500l3.500 3.500-3.500 3.500M9.200 3 6.800 13"/>"#
+        }
+        "star" => {
+            r#"<path d="m8 1.800 1.900 3.900 4.300.6-3.100 3 .7 4.300L8 11.600l-3.800 2 .7-4.300-3.100-3 4.300-.6L8 1.800Z"/>"#
+        }
         _ => "",
     };
     debug_assert!(!body.is_empty(), "no icon called {name}");
@@ -297,7 +305,15 @@ fn footer(ctx: &Ctx) -> Markup {
         project.insert(0, ("Source code", url));
     }
     let columns = [
-        ("Product", vec![("Get started", "/sign-in"), ("Sign up", "/sign-up"), ("Stocks", "/s"), ("Guides", "/compare")]),
+        (
+            "Product",
+            vec![
+                ("Get started", "/sign-in"),
+                ("Sign up", "/sign-up"),
+                ("Stocks", "/s"),
+                ("Guides", "/compare"),
+            ],
+        ),
         ("Project", project),
         ("Company", vec![("About", "/about"), ("Help", "/help")]),
     ];

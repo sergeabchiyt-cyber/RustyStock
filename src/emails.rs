@@ -252,7 +252,13 @@ pub struct Digest<'a> {
     pub now: DateTime<Utc>,
 }
 
-pub fn digest(lang: Lang, to: String, digest: &Digest, unsubscribe: String, base_url: &str) -> Email {
+pub fn digest(
+    lang: Lang,
+    to: String,
+    digest: &Digest,
+    unsubscribe: String,
+    base_url: &str,
+) -> Email {
     let t = |key| lang.t(key);
     let date = numbers::long_date(lang, digest.now.date_naive());
     let subject = lang.f("Emails.digest.subject", &[("date", date.as_str().into())]);
@@ -319,7 +325,8 @@ mod tests {
         let price = send(Lang::En, "AAPL", Condition::Price(Side::Above, 250.0));
         assert_eq!(price.subject, "🔔 Price Alert: AAPL is above $250.00");
         assert!(price.html.contains("https://s.example/stocks/AAPL"));
-        let average = send(Lang::En, "BINANCE:BTCUSDT", Condition::Average(Side::Below, 50, 260.25));
+        let average =
+            send(Lang::En, "BINANCE:BTCUSDT", Condition::Average(Side::Below, 50, 260.25));
         assert!(average.text.contains("below its 50-day simple moving average of 260.25 USDT"));
         let arabic = send(Lang::Ar, "AAPL", Condition::Price(Side::Below, 260.0));
         assert!(arabic.html.contains("dir=\"rtl\"") && !arabic.html.contains('{'));

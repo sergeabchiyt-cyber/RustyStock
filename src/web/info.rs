@@ -32,11 +32,28 @@ fn code(text: &str) -> Markup {
 pub async fn about(ctx: Ctx) -> Response {
     let source = ctx.app.config.source_url.as_deref();
     let principles = [
-        ("Open access", "Charts, watchlists and research come with a free account. There is no paid plan and nothing to unlock.", Some(("Browse the stock pages", "/s"))),
-        ("Open source", "Every rule behind a price, an alert or an email can be read, checked and changed.", source.map(|url| ("Read the code", url))),
-        ("Yours to run", "One program and one database file, on your own computer or a small server, with your own keys.", Some(("See the setup", "/#self-host"))),
+        (
+            "Open access",
+            "Charts, watchlists and research come with a free account. There is no paid plan and nothing to unlock.",
+            Some(("Browse the stock pages", "/s")),
+        ),
+        (
+            "Open source",
+            "Every rule behind a price, an alert or an email can be read, checked and changed.",
+            source.map(|url| ("Read the code", url)),
+        ),
+        (
+            "Yours to run",
+            "One program and one database file, on your own computer or a small server, with your own keys.",
+            Some(("See the setup", "/#self-host")),
+        ),
     ];
-    let facts = [("Rust", "The whole server"), ("SQLite", "One file for accounts and lists"), ("AGPL-3.0", "The licence on the code"), ("3 languages", "English, Polish, Arabic")];
+    let facts = [
+        ("Rust", "The whole server"),
+        ("SQLite", "One file for accounts and lists"),
+        ("AGPL-3.0", "The licence on the code"),
+        ("3 languages", "English, Polish, Arabic"),
+    ];
     let lead = html! { b { "We believe financial intelligence shouldn’t be locked behind paywalls." } " RustyStock is OpenStock, written again in Rust." };
     let actions = html! {
         @if let Some(url) = source { (button(url, html! { "See the code" })) }
@@ -104,27 +121,83 @@ pub async fn help(ctx: Ctx) -> Response {
     let source = ctx.app.config.source_url.as_deref();
     let issues = source.filter(|url| url.contains("github.com")).map(|url| format!("{url}/issues"));
     let mut places = vec![
-        ("How it works", "Data sources, background jobs and the AI behind the emails.", "Read the details", "/api-docs"),
-        ("The guides", "What RustyStock does well, and what it leaves out.", "Read the guides", "/compare"),
+        (
+            "How it works",
+            "Data sources, background jobs and the AI behind the emails.",
+            "Read the details",
+            "/api-docs",
+        ),
+        (
+            "The guides",
+            "What RustyStock does well, and what it leaves out.",
+            "Read the guides",
+            "/compare",
+        ),
     ];
     places.push(match &issues {
-        Some(url) => ("Report a bug", "Found something broken? Say so where the code lives.", "Open an issue", url),
-        None => ("Every company", "The S&P 500 and the Nasdaq-100, with a short page each.", "Browse the stocks", "/s"),
+        Some(url) => (
+            "Report a bug",
+            "Found something broken? Say so where the code lives.",
+            "Open an issue",
+            url,
+        ),
+        None => (
+            "Every company",
+            "The S&P 500 and the Nasdaq-100, with a short page each.",
+            "Browse the stocks",
+            "/s",
+        ),
     });
     let live = ctx.app.config.alerts_enabled();
     let text = |text: &str| html! { (text) };
     let faqs = [
-        ("Is RustyStock really free?", text("Yes. Charts, watchlists and research are free with an account; without one, a company page is a short preview. There is no paid plan.")),
-        ("How do I add a stock to my watchlist?", text("Press ⌘K (or Search stocks in the sidebar), open the company, then press Watch. It shows up in your watchlist and in the sidebar.")),
-        ("Can I sort stocks into lists?", text("Yes. Next to your starred watchlist of up to 50 stocks, you can make up to 10 named lists of 50 each. Add a stock to one with the list button on any watchlist row, or straight from search.")),
-        ("Is RustyStock in my language?", text("The app, the sign-in pages and the emails are in English, Polish and Arabic, with Arabic laid out right to left. RustyStock follows your browser’s language, or pick one from Language in the sidebar. This public site is in English.")),
-        ("Where does the market data come from?", text("Charts come from TradingView. Some exchanges are delayed, and each chart shows its own label. Quotes, watchlist prices and alerts come from Finnhub, or from Yahoo Finance on a server without a Finnhub key.")),
-        ("Which markets are supported?", text("Stocks in the US, Canada, Australia, India (through BSE), Germany, Poland and Saudi Arabia, plus crypto and forex. India, Germany and Poland have end-of-day charts. Saudi Arabia has no chart, because TradingView doesn’t allow it on other sites. Saudi and Polish prices are delayed, from Yahoo Finance. Alerts work for US stocks and crypto.")),
-        ("My alert hasn’t fired.", html! {
-            @if live { "Alerts are checked every few minutes, and fire once" } @else { "This server runs in cached mode, where alerts are paused. In realtime mode they are checked every few minutes, and fire once" }
-            " when the price crosses your target, or the 20, 50, 100 or 200-day moving average you picked. Check the alert’s status on the " (inline_link("/watchlist", "watchlist page")) "."
-        }),
-        ("How do I delete my account?", html! { "On your " (inline_link("/profile", "profile page")) ", at the bottom. Your profile, lists and alerts go with it, at once and for good." }),
+        (
+            "Is RustyStock really free?",
+            text(
+                "Yes. Charts, watchlists and research are free with an account; without one, a company page is a short preview. There is no paid plan.",
+            ),
+        ),
+        (
+            "How do I add a stock to my watchlist?",
+            text(
+                "Press ⌘K (or Search stocks in the sidebar), open the company, then press Watch. It shows up in your watchlist and in the sidebar.",
+            ),
+        ),
+        (
+            "Can I sort stocks into lists?",
+            text(
+                "Yes. Next to your starred watchlist of up to 50 stocks, you can make up to 10 named lists of 50 each. Add a stock to one with the list button on any watchlist row, or straight from search.",
+            ),
+        ),
+        (
+            "Is RustyStock in my language?",
+            text(
+                "The app, the sign-in pages and the emails are in English, Polish and Arabic, with Arabic laid out right to left. RustyStock follows your browser’s language, or pick one from Language in the sidebar. This public site is in English.",
+            ),
+        ),
+        (
+            "Where does the market data come from?",
+            text(
+                "Charts come from TradingView. Some exchanges are delayed, and each chart shows its own label. Quotes, watchlist prices and alerts come from Finnhub, or from Yahoo Finance on a server without a Finnhub key.",
+            ),
+        ),
+        (
+            "Which markets are supported?",
+            text(
+                "Stocks in the US, Canada, Australia, India (through BSE), Germany, Poland and Saudi Arabia, plus crypto and forex. India, Germany and Poland have end-of-day charts. Saudi Arabia has no chart, because TradingView doesn’t allow it on other sites. Saudi and Polish prices are delayed, from Yahoo Finance. Alerts work for US stocks and crypto.",
+            ),
+        ),
+        (
+            "My alert hasn’t fired.",
+            html! {
+                @if live { "Alerts are checked every few minutes, and fire once" } @else { "This server runs in cached mode, where alerts are paused. In realtime mode they are checked every few minutes, and fire once" }
+                " when the price crosses your target, or the 20, 50, 100 or 200-day moving average you picked. Check the alert’s status on the " (inline_link("/watchlist", "watchlist page")) "."
+            },
+        ),
+        (
+            "How do I delete my account?",
+            html! { "On your " (inline_link("/profile", "profile page")) ", at the bottom. Your profile, lists and alerts go with it, at once and for good." },
+        ),
     ];
     let lead = html! { b { "Short answers to the common questions." } " For anything else, read how it works." };
     let body = html! {
@@ -186,29 +259,82 @@ const FLOW: [&str; 5] = [
 ];
 
 const JOBS: [[&str; 3]; 3] = [
-    ["On sign-up", "Welcome email", "A short intro written for the country, goal, risk and industry picked at sign-up. Without an AI provider it uses a standard text."],
-    ["Mon 09:00 UTC", "Weekly news", "Sums up the week’s news for everyone who asked for it, with a one-click way to stop."],
-    ["Every 5 min", "Price alerts", "Checks every active alert against the latest quotes, and moving-average alerts against daily closes from Yahoo Finance, then emails the owner when one fires. Realtime mode only."],
+    [
+        "On sign-up",
+        "Welcome email",
+        "A short intro written for the country, goal, risk and industry picked at sign-up. Without an AI provider it uses a standard text.",
+    ],
+    [
+        "Mon 09:00 UTC",
+        "Weekly news",
+        "Sums up the week’s news for everyone who asked for it, with a one-click way to stop.",
+    ],
+    [
+        "Every 5 min",
+        "Price alerts",
+        "Checks every active alert against the latest quotes, and moving-average alerts against daily closes from Yahoo Finance, then emails the owner when one fires. Realtime mode only.",
+    ],
 ];
 
 const STACK: [[&str; 3]; 9] = [
-    ["Finnhub", "Quotes, company profiles, search and news. A pool of keys, rotated per request.", "https://finnhub.io"],
-    ["TradingView", "Charts, heatmaps, technicals and market widgets, embedded.", "https://www.tradingview.com/widget/"],
-    ["Yahoo Finance", "Saudi and Polish quotes, daily closes, and everything Finnhub does when no key is set.", "https://finance.yahoo.com"],
-    ["SEC EDGAR", "Company facts and filings for the S&P 500 and the Nasdaq-100.", "https://www.sec.gov/edgar"],
-    ["Adanos", "Optional: the sentiment card, from Reddit, X, news and Polymarket.", "https://adanos.org"],
+    [
+        "Finnhub",
+        "Quotes, company profiles, search and news. A pool of keys, rotated per request.",
+        "https://finnhub.io",
+    ],
+    [
+        "TradingView",
+        "Charts, heatmaps, technicals and market widgets, embedded.",
+        "https://www.tradingview.com/widget/",
+    ],
+    [
+        "Yahoo Finance",
+        "Saudi and Polish quotes, daily closes, and everything Finnhub does when no key is set.",
+        "https://finance.yahoo.com",
+    ],
+    [
+        "SEC EDGAR",
+        "Company facts and filings for the S&P 500 and the Nasdaq-100.",
+        "https://www.sec.gov/edgar",
+    ],
+    [
+        "Adanos",
+        "Optional: the sentiment card, from Reddit, X, news and Polymarket.",
+        "https://adanos.org",
+    ],
     ["AlphAI", "Optional: the scored news card on stock pages.", "https://alphai.io"],
-    ["Axum and Tokio", "The web server and its background jobs, in one process.", "https://github.com/tokio-rs/axum"],
-    ["SQLite", "Accounts, watchlists, named lists and alerts, in one file.", "https://www.sqlite.org"],
-    ["Lettre", "Alerts, resets and the weekly email, through your own SMTP server.", "https://lettre.rs"],
+    [
+        "Axum and Tokio",
+        "The web server and its background jobs, in one process.",
+        "https://github.com/tokio-rs/axum",
+    ],
+    [
+        "SQLite",
+        "Accounts, watchlists, named lists and alerts, in one file.",
+        "https://www.sqlite.org",
+    ],
+    [
+        "Lettre",
+        "Alerts, resets and the weekly email, through your own SMTP server.",
+        "https://lettre.rs",
+    ],
 ];
 
 pub async fn api_docs(ctx: Ctx) -> Response {
     let modes = [
-        ("Realtime", "Every 15 seconds", html! { "The default. Prices on screen refresh live, and price alerts are on." }),
-        ("Cached", "Hourly", html! { "Set " (code("DATA_MODE=cached")) " and quotes are fetched once an hour and shared by every user, so cost grows with symbols, not people. Price alerts are off." }),
+        (
+            "Realtime",
+            "Every 15 seconds",
+            html! { "The default. Prices on screen refresh live, and price alerts are on." },
+        ),
+        (
+            "Cached",
+            "Hourly",
+            html! { "Set " (code("DATA_MODE=cached")) " and quotes are fetched once an hour and shared by every user, so cost grows with symbols, not people. Price alerts are off." },
+        ),
     ];
-    let lead = html! { b { "A transparent look at what happens behind your market data and emails." } };
+    let lead =
+        html! { b { "A transparent look at what happens behind your market data and emails." } };
     let actions = html! {
         @if let Some(url) = &ctx.app.config.source_url { (button(url, html! { "Read the code" })) }
         ul class="flex w-full flex-wrap gap-2 pt-2" {
@@ -310,8 +436,18 @@ pub async fn api_docs(ctx: Ctx) -> Response {
 
 pub async fn robots(ctx: Ctx) -> Response {
     let private = [
-        "/api/", "/auth/", "/dashboard", "/watchlist", "/profile", "/stocks", "/open", "/sign-in",
-        "/sign-up", "/forgot-password", "/reset-password", "/unsubscribe",
+        "/api/",
+        "/auth/",
+        "/dashboard",
+        "/watchlist",
+        "/profile",
+        "/stocks",
+        "/open",
+        "/sign-in",
+        "/sign-up",
+        "/forgot-password",
+        "/reset-password",
+        "/unsubscribe",
     ];
     let mut text = "User-agent: *\nAllow: /\n".to_owned();
     for path in private {

@@ -95,7 +95,8 @@ pub async fn markets() -> Response {
         .map(|market| {
             let live = market.now(now);
             let line = format!("{}. {}", live.status, live.next);
-            let clock = json!({ "open": live.open, "time": live.time, "line": line, "at": live.at });
+            let clock =
+                json!({ "open": live.open, "time": live.time, "line": line, "at": live.at });
             (market.id.clone(), clock)
         })
         .collect();
@@ -114,7 +115,10 @@ mod tests {
 
     #[test]
     fn asks_for_each_symbol_once() {
-        assert_eq!(wanted("msft, aapl,AAPL,,<b>,BINANCE:BTCUSDT"), ["AAPL", "BINANCE:BTCUSDT", "MSFT"]);
+        assert_eq!(
+            wanted("msft, aapl,AAPL,,<b>,BINANCE:BTCUSDT"),
+            ["AAPL", "BINANCE:BTCUSDT", "MSFT"]
+        );
         let many: Vec<String> = (0..80).map(|n| format!("A{n}")).collect();
         assert_eq!(wanted(&many.join(",")).len(), 50);
     }

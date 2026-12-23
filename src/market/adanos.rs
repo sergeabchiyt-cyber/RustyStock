@@ -182,11 +182,9 @@ mod tests {
     #[test]
     fn averages_what_answered() {
         let one = |source, buzz, bullish| Insight { source, buzz, bullish, trend: None, count: 1 };
-        let all = combine(vec![
-            one(Source::Reddit, 50.0, Some(61.0)),
-            one(Source::News, 60.5, None),
-        ])
-        .unwrap();
+        let all =
+            combine(vec![one(Source::Reddit, 50.0, Some(61.0)), one(Source::News, 60.5, None)])
+                .unwrap();
         assert_eq!((all.buzz, all.bullish, all.alignment), (55.3, Some(61.0), "singleSourceView"));
         assert_eq!(combine(Vec::new()), None);
     }

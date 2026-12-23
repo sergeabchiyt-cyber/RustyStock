@@ -87,7 +87,8 @@ mod tests {
 
     #[test]
     fn matches_openstock_case_by_case() {
-        let rows: Vec<(Metric, Option<f64>, Value, Value, Value, Option<f64>)> =
+        type Row = (Metric, Option<f64>, Value, Value, Value, Option<f64>);
+        let rows: Vec<Row> =
             serde_json::from_str(include_str!("../tests/fixtures/ratios.json")).unwrap();
         assert_eq!(rows.len(), 400);
         for (metric, price, company, expected, cap, dollars) in rows {

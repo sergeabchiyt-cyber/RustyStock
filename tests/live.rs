@@ -16,8 +16,7 @@ fn market() -> Market {
 #[ignore = "needs the network"]
 async fn yahoo_prices_what_finnhub_would() {
     let market = market();
-    let symbols: Vec<String> =
-        ["AAPL", "BRK.B", "SPY", "BINANCE:BTCUSDT"].map(Into::into).to_vec();
+    let symbols: Vec<String> = ["AAPL", "BRK.B", "SPY", "BINANCE:BTCUSDT"].map(Into::into).to_vec();
     let quotes = market.quotes(&symbols).await;
     println!("{quotes:#?}");
     assert_eq!(quotes.len(), symbols.len());

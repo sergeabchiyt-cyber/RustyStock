@@ -61,8 +61,9 @@ fn pick(recent: &Value, forms: &[&str], cik: &str) -> Option<Filing> {
 /// "0926" is 26 September.
 fn fiscal_year_end(mmdd: &str) -> Option<(usize, u32)> {
     let digits = mmdd.len() == 4 && mmdd.bytes().all(|b| b.is_ascii_digit());
-    let (month, day): (usize, u32) =
-        digits.then(|| (mmdd[..2].parse().ok(), mmdd[2..].parse().ok())).and_then(|(m, d)| m.zip(d))?;
+    let (month, day): (usize, u32) = digits
+        .then(|| (mmdd[..2].parse().ok(), mmdd[2..].parse().ok()))
+        .and_then(|(m, d)| m.zip(d))?;
     ((1..=12).contains(&month) && (1..=31).contains(&day)).then(|| (month - 1, day))
 }
 

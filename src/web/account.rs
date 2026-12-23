@@ -3,7 +3,7 @@
 //! `lib/actions/auth.actions.ts`.
 
 use super::{
-    App, AppError, Ctx, Flash, add_cookie, cookie, done, encode, set_cookie,
+    App, AppError, Ctx, Flash, add_cookie, cookie, encode, go, set_cookie,
     site::{self, Fade, SitePage, ascii_field, button_class, mark, mark_icon, marks_below, reveal},
     ui::{PASSWORD_RULES, Password, password_ok},
 };
@@ -72,7 +72,12 @@ pub fn countries(lang: Lang) -> &'static [(String, String)] {
 
 /// The four preferences, when each is one the forms offer. They go into the prompt for the welcome
 /// email, so nothing else is let through.
-pub fn preferences(country: &str, goal: &str, risk: &str, industry: &str) -> Result<Profile, &'static str> {
+pub fn preferences(
+    country: &str,
+    goal: &str,
+    risk: &str,
+    industry: &str,
+) -> Result<Profile, &'static str> {
     let offers = |choices: &[Choice], value: &str| choices.iter().any(|choice| choice.0 == value);
     if !countries(Lang::En).iter().any(|(code, _)| code == country) {
         return Err("Errors.pickCountry");
@@ -136,7 +141,12 @@ impl Field<'_> {
     }
 }
 
-fn email_field<'a>(lang: Lang, value: &'a str, autocomplete: &'a str, error: Option<&'static str>) -> Field<'a> {
+fn email_field<'a>(
+    lang: Lang,
+    value: &'a str,
+    autocomplete: &'a str,
+    error: Option<&'static str>,
+) -> Field<'a> {
     Field {
         id: "email",
         label: lang.t("AuthFields.email"),
@@ -265,16 +275,34 @@ fn auth_head(title: &str, lead: Markup) -> Markup {
 }
 
 /// `bad` marks an answer to a form that has to be filled in again.
-fn page(ctx: &Ctx, title: &'static str, lead: &'static str, label: &'static str, bad: bool, body: Markup) -> Response {
+fn page(
+    ctx: &Ctx,
+    title: &'static str,
+    lead: &'static str,
+    label: &'static str,
+    bad: bool,
+    body: Markup,
+) -> Response {
     let lang = ctx.lang;
     let lead = lang.rich(lead, &[], |_, inside| html! { b { (inside) } });
     show(ctx, title, lead, label, bad, body)
 }
 
-fn show(ctx: &Ctx, title: &'static str, lead: Markup, label: &'static str, bad: bool, body: Markup) -> Response {
+fn show(
+    ctx: &Ctx,
+    title: &'static str,
+    lead: Markup,
+    label: &'static str,
+    bad: bool,
+    body: Markup,
+) -> Response {
     let status = if bad { StatusCode::UNPROCESSABLE_ENTITY } else { StatusCode::OK };
     let title = ctx.t(title);
-    let page = SitePage { title: title.trim_end_matches(['.', '?']), translated: true, ..SitePage::default() };
+    let page = SitePage {
+        title: title.trim_end_matches(['.', '?']),
+        translated: true,
+        ..SitePage::default()
+    };
     let body = html! {
         (auth_head(title, lead))
         section aria-label=(ctx.t(label)) class="os-section" { (body) }
@@ -306,7 +334,13 @@ struct SignInErrors {
     root: Option<&'static str>,
 }
 
-fn sign_in_form(ctx: &Ctx, email: &str, next: Option<&str>, problem: Option<&str>, errors: SignInErrors) -> Response {
+fn sign_in_form(
+    ctx: &Ctx,
+    email: &str,
+    next: Option<&str>,
+    problem: Option<&str>,
+    errors: SignInErrors,
+) -> Response {
     let lang = ctx.lang;
     let t = |key| lang.t(key);
     let next = next.and_then(safe_next);
@@ -569,7 +603,8 @@ pub async fn sign_up(
     let again = |errors| Ok(sign_up_form(&ctx, &form, errors));
     let root = |key| SignUpErrors { root: Some(ctx.t(key)), ..SignUpErrors::default() };
     let (name, email) = (clean_name(&form.name), auth::clean_email(&form.email));
-    let (Some(name), Some(email), true) = (name.clone(), email.clone(), password_ok(&form.password))
+    let (Some(name), Some(email), true) =
+        (name.clone(), email.clone(), password_ok(&form.password))
     else {
         return again(SignUpErrors {
             name: name.is_none().then(|| ctx.t("Errors.nameLength")),
@@ -615,7 +650,13 @@ async fn welcome(app: &App, id: i64) -> Result<(), AppError> {
 
 /// The one field on the left, the email it sends on the right in the words of the real one, and
 /// what follows underneath.
-fn forgot_form(ctx: &Ctx, email: &str, sent: bool, error: Option<&'static str>, root: Option<&str>) -> Response {
+fn forgot_form(
+    ctx: &Ctx,
+    email: &str,
+    sent: bool,
+    error: Option<&'static str>,
+    root: Option<&str>,
+) -> Response {
     let lang = ctx.lang;
     let t = |key| lang.t(key);
     let steps = [
@@ -623,7 +664,8 @@ fn forgot_form(ctx: &Ctx, email: &str, sent: bool, error: Option<&'static str>, 
         (t("ForgotPassword.stepOpen"), t("ForgotPassword.stepOpenText")),
         (t("ForgotPassword.stepSignIn"), t("ForgotPassword.stepSignInText")),
     ];
-    let answer = if ctx.app.mailer.is_some() { "ForgotPassword.sent" } else { "ForgotPassword.logged" };
+    let answer =
+        if ctx.app.mailer.is_some() { "ForgotPassword.sent" } else { "ForgotPassword.logged" };
     let body = html! {
         div class="os-container os-rule-b grid min-[996px]:grid-cols-12" {
             div class="os-rise os-cell flex flex-col gap-4 !py-6 [--delay:140ms] min-[996px]:col-span-5 min-[996px]:!py-8" {
@@ -706,7 +748,10 @@ pub async fn forgot(
     if let Some(user) = started {
         let url = format!("{}/reset-password?token={token}", app.config.base_url);
         if app.mailer.is_none() {
-            tracing::warn!("no SMTP_HOST set, so here is the reset link for user {}: {url}", user.id);
+            tracing::warn!(
+                "no SMTP_HOST set, so here is the reset link for user {}: {url}",
+                user.id
+            );
         }
         let email = emails::reset(user.lang, user.email, &user.name, &url, &app.config.base_url);
         // In the background: a slow mail server shouldn't hold up the page, or show by its delay
@@ -830,7 +875,7 @@ pub async fn reset(
     }
     let hash = auth::hash_password(form.new).await;
     match app.db.finish_reset(token, hash).await? {
-        Some(_) => Ok(done(&ctx, "/sign-in", Flash::good("ResetPassword.updated", []))),
+        Some(_) => Ok(go(&ctx, "/sign-in", Flash::good("ResetPassword.updated", []))),
         None => Ok(reset_form(&ctx, None, ResetErrors::default())),
     }
 }
@@ -854,7 +899,10 @@ pub async fn oauth_start(
     };
     let next = encode(&query.next.as_deref().and_then(safe_next).unwrap_or_default());
     let mut response = Redirect::to(&url).into_response();
-    add_cookie(&mut response, set_cookie(&app, OAUTH_COOKIE, &format!("{state}:{verifier}:{next}"), 600));
+    add_cookie(
+        &mut response,
+        set_cookie(&app, OAUTH_COOKIE, &format!("{state}:{verifier}:{next}"), 600),
+    );
     response
 }
 
@@ -873,7 +921,8 @@ pub async fn oauth_callback(
     Query(query): Query<Callback>,
 ) -> Result<Response, AppError> {
     let saved: Vec<&str> = cookie(&headers, OAUTH_COOKIE).unwrap_or("").splitn(3, ':').collect();
-    let next = saved.get(2).and_then(|next| percent_encoding::percent_decode_str(next).decode_utf8().ok());
+    let next =
+        saved.get(2).and_then(|next| percent_encoding::percent_decode_str(next).decode_utf8().ok());
     let back = |code: &str| {
         let page = with_next("/sign-in", next.as_deref());
         let joint = if page.contains('?') { '&' } else { '?' };

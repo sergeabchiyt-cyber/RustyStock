@@ -118,14 +118,20 @@ pub async fn show(
 
 fn no_symbols(lang: Lang) -> Markup {
     let t = |key| lang.t(key);
-    empty_state("star", t("WatchlistTableRow.emptyTitle"), t("WatchlistTableRow.emptyBody"), "", html! {
-        button type="button" data-search class="btn btn-primary mt-3" { (icon("search", "")) " " (t("WatchlistTableRow.searchStocks")) }
-        div class="mt-4 flex flex-wrap justify-center gap-1.5" {
-            @for symbol in SUGGESTIONS {
-                a href=(stock_path(symbol)) class="pill mono h-7 px-3 hover:bg-hover hover:text-foreground" { (symbol) }
+    empty_state(
+        "star",
+        t("WatchlistTableRow.emptyTitle"),
+        t("WatchlistTableRow.emptyBody"),
+        "",
+        html! {
+            button type="button" data-search class="btn btn-primary mt-3" { (icon("search", "")) " " (t("WatchlistTableRow.searchStocks")) }
+            div class="mt-4 flex flex-wrap justify-center gap-1.5" {
+                @for symbol in SUGGESTIONS {
+                    a href=(stock_path(symbol)) class="pill mono h-7 px-3 hover:bg-hover hover:text-foreground" { (symbol) }
+                }
             }
-        }
-    })
+        },
+    )
 }
 
 /// Columns drop by the card's width, not the window's, so the table fits wherever it sits. In a
@@ -192,7 +198,10 @@ fn row_buttons(ctx: &Ctx, row: &Row) -> Markup {
 }
 
 fn remove_button(ctx: &Ctx, list: &List, symbol: &str) -> Markup {
-    let label = ctx.f("NamedLists.removeFrom", &[("symbol", symbol.into()), ("list", list.name.as_str().into())]);
+    let label = ctx.f(
+        "NamedLists.removeFrom",
+        &[("symbol", symbol.into()), ("list", list.name.as_str().into())],
+    );
     html! {
         form method="post" action="/watchlist/remove" data-quiet class="contents" {
             (back(&ctx.here))
@@ -291,7 +300,10 @@ fn back_or(back: &str) -> &str {
     if back.is_empty() { "/watchlist" } else { back }
 }
 
-pub async fn add(SignedIn(ctx, user): SignedIn, Form(form): Form<Item>) -> Result<Response, AppError> {
+pub async fn add(
+    SignedIn(ctx, user): SignedIn,
+    Form(form): Form<Item>,
+) -> Result<Response, AppError> {
     let to = back_or(&form.back);
     let Some((symbol, company)) = item(&form.symbol, &form.company) else {
         return Ok(done(&ctx, to, Flash::bad("Errors.symbolInvalid", [])));
@@ -316,7 +328,10 @@ async fn name_of(ctx: &Ctx, user: i64, list: i64) -> Result<String, AppError> {
     Ok(lists.into_iter().find(|each| each.id == list).map(|list| list.name).unwrap_or_default())
 }
 
-pub async fn remove(SignedIn(ctx, user): SignedIn, Form(form): Form<Item>) -> Result<Response, AppError> {
+pub async fn remove(
+    SignedIn(ctx, user): SignedIn,
+    Form(form): Form<Item>,
+) -> Result<Response, AppError> {
     let to = back_or(&form.back);
     let Some((symbol, _)) = item(&form.symbol, "") else {
         return Ok(done(&ctx, to, Flash::bad("Errors.symbolInvalid", [])));
@@ -327,7 +342,10 @@ pub async fn remove(SignedIn(ctx, user): SignedIn, Form(form): Form<Item>) -> Re
         None => Flash::good("WatchlistButton.removed", [("symbol", symbol.into())]),
         Some(id) => {
             let name = name_of(&ctx, user.id, id).await?;
-            Flash::good("NamedLists.removedFrom", [("symbol", symbol.into()), ("list", name.into())])
+            Flash::good(
+                "NamedLists.removedFrom",
+                [("symbol", symbol.into()), ("list", name.into())],
+            )
         }
     };
     Ok(done(&ctx, to, flash))
@@ -422,8 +440,12 @@ fn alerts_panel(ctx: &Ctx, alerts: &[Alert]) -> Markup {
         let (key, period, level) = match alert.condition {
             Condition::Price(Side::Above, level) => ("AlertsPanel.above", 0, level),
             Condition::Price(Side::Below, level) => ("AlertsPanel.below", 0, level),
-            Condition::Average(Side::Above, period, level) => ("AlertsPanel.aboveSma", period, level),
-            Condition::Average(Side::Below, period, level) => ("AlertsPanel.belowSma", period, level),
+            Condition::Average(Side::Above, period, level) => {
+                ("AlertsPanel.aboveSma", period, level)
+            }
+            Condition::Average(Side::Below, period, level) => {
+                ("AlertsPanel.belowSma", period, level)
+            }
         };
         lang.f(key, &[("price", price(level, "USD").into()), ("period", i64::from(period).into())])
     };
@@ -501,7 +523,12 @@ pub fn alert_dialog(ctx: &Ctx) -> Markup {
     }
     let periods: Vec<_> = PERIODS
         .iter()
-        .map(|period| (period.to_string(), ctx.f("CreateAlertModal.smaOption", &[("period", i64::from(*period).into())])))
+        .map(|period| {
+            (
+                period.to_string(),
+                ctx.f("CreateAlertModal.smaOption", &[("period", i64::from(*period).into())]),
+            )
+        })
         .collect();
     let email = ctx.app.mailer.is_some();
     // The script fills these in while a price is typed.
@@ -576,7 +603,8 @@ pub async fn create_alert(
     if !app.config.alerts_enabled() {
         return bad("AlertsPanel.offTitle");
     }
-    let Some(symbol) = alert_symbol(&form.symbol).filter(|symbol| has_finnhub_quotes(symbol)) else {
+    let Some(symbol) = alert_symbol(&form.symbol).filter(|symbol| has_finnhub_quotes(symbol))
+    else {
         return bad("Errors.alertSymbol");
     };
     let average = form.kind == "sma";
@@ -585,7 +613,8 @@ pub async fn create_alert(
     };
 
     let (condition, last) = if average {
-        let Some(period) = form.period.parse().ok().filter(|period| PERIODS.contains(period)) else {
+        let Some(period) = form.period.parse().ok().filter(|period| PERIODS.contains(period))
+        else {
             return bad("CreateAlertModal.createFailed");
         };
         // It starts from the side the price is on now, so it waits for the next cross instead of

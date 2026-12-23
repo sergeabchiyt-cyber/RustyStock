@@ -2,12 +2,7 @@
 //! OpenStock's `components/` (`Panel`, `ChangePill`, `CompanyLogo`, `TradingViewWidget`, …).
 
 use super::{assets, icons};
-use crate::{
-    config::DataMode,
-    market::Quote,
-    messages::Lang,
-    numbers,
-};
+use crate::{config::DataMode, market::Quote, messages::Lang, numbers};
 use maud::{Markup, PreEscaped, html};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -155,7 +150,8 @@ pub fn company_logo(symbol: &str, name: &str, size: u32, class: &str) -> Markup 
         },
         None => {
             let name = if name.trim().is_empty() { &symbol } else { name.trim() };
-            let initial = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
+            let initial =
+                name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
             html! {
                 svg viewBox="0 0 40 40" width=(size) height=(size) aria-hidden="true"
                     class=(format!("{class} bg-white/10 text-white/70")) {
@@ -307,7 +303,8 @@ mod tests {
     #[test]
     fn every_logo_is_in_the_binary() {
         for logo in LOGOS.values() {
-            let path = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/logos/").to_owned() + &logo.file;
+            let path =
+                concat!(env!("CARGO_MANIFEST_DIR"), "/assets/logos/").to_owned() + &logo.file;
             assert!(std::path::Path::new(&path).exists(), "{path}");
         }
         let text = company_logo("2222-sr", "Aramco", 20, "").into_string();

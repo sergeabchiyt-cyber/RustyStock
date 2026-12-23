@@ -319,9 +319,8 @@ impl Market {
         let (profile, metric, earnings) = tokio::join!(
             self.profile(symbol),
             self.metrics.get(symbol, HOUR, async move { for_metric.metric(&metric_of).await }),
-            self.earnings.get(symbol, DAY, async move {
-                for_earnings.next_earnings(&earnings_of).await
-            }),
+            self.earnings
+                .get(symbol, DAY, async move { for_earnings.next_earnings(&earnings_of).await }),
         );
         let known = profile.is_some();
         let profile = profile.unwrap_or_default();

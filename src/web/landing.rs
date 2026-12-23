@@ -109,7 +109,13 @@ fn view_bar(left: &str, right: Markup) -> Markup {
 }
 
 /// A toggle between a few options. The script presses them; `kind` tells it what they switch.
-fn segmented(kind: &str, label: &str, options: &[(&str, &str)], picked: &str, class: &str) -> Markup {
+fn segmented(
+    kind: &str,
+    label: &str,
+    options: &[(&str, &str)],
+    picked: &str,
+    class: &str,
+) -> Markup {
     html! {
         div role="group" aria-label=(label) data-segment=(kind) class=(format!("os-seg {class}")) {
             @for (value, text) in options {
@@ -228,7 +234,9 @@ fn short_name(market: &Market) -> &str {
 fn chart_note(market: &Market) -> (&'static str, &'static str) {
     match (market.id.as_str(), market.feed.as_str()) {
         ("sa", _) => ("Delayed prices, no chart", "Prices are delayed."),
-        ("pl", _) => ("Charts: end of day", "Charts show the last close. Prices in the app are delayed."),
+        ("pl", _) => {
+            ("Charts: end of day", "Charts show the last close. Prices in the app are delayed.")
+        }
         (_, "End of day") => ("Charts: end of day", "Charts show the last close."),
         (_, "Delayed") => ("Charts: delayed", "Charts are delayed."),
         _ => ("Charts by TradingView", "A delayed chart says so on its label."),
@@ -238,8 +246,16 @@ fn chart_note(market: &Market) -> (&'static str, &'static str) {
 fn market_cell(market: &Market) -> Markup {
     let live = market.now(Utc::now());
     let (from, to) = market.session_share();
-    let height = |at: u32| if at % 6 == 0 { 0 } else if at % 2 == 0 { 6 } else { 9 };
-    let ticks: String = (0..13).map(|at| format!("M{} {}V12", at * 10, height(at))).collect();
+    let height = |at: u32| {
+        if at % 6 == 0 {
+            0
+        } else if at % 2 == 0 {
+            6
+        } else {
+            9
+        }
+    };
+    let ticks: Vec<_> = (0..13).map(|at| format!("M{} {}V12", at * 10, height(at))).collect();
     let left = |share: f64| format!("left:{:.2}%", share * 100.0);
     html! {
         li data-market=(market.id) data-clock=(market.id) data-open[live.open] data-chosen[market.id == "us"]
@@ -254,7 +270,7 @@ fn market_cell(market: &Market) -> Markup {
             // The market's 24 hours: its session in the accent, the moment now in ink.
             div aria-hidden="true" class="relative mt-3 h-3" {
                 svg viewBox="0 0 120 12" preserveAspectRatio="none" class="absolute inset-0 size-full overflow-visible" {
-                    path d=(ticks) stroke="var(--line-strong)" vector-effect="non-scaling-stroke" {}
+                    path d=(ticks.concat()) stroke="var(--line-strong)" vector-effect="non-scaling-stroke" {}
                 }
                 span class="absolute bottom-0 h-1 bg-[var(--accent)]" style=(format!("{};width:{:.2}%", left(from), (to - from) * 100.0)) {}
                 span data-at class="absolute -bottom-1 -top-1 w-0.5 bg-[var(--ink)]" style=(left(live.at)) {}
@@ -265,7 +281,8 @@ fn market_cell(market: &Market) -> Markup {
 }
 
 fn markets() -> Markup {
-    let options: Vec<_> = MARKETS.iter().map(|market| (market.id.as_str(), short_name(market))).collect();
+    let options: Vec<_> =
+        MARKETS.iter().map(|market| (market.id.as_str(), short_name(market))).collect();
     let pulse = |market: &Market| {
         market.pulse.iter().map(|tile| tile.label.as_str()).collect::<Vec<_>>().join(", ")
     };
@@ -456,10 +473,10 @@ const CROSS_AT: usize = 25;
 
 fn drawn(line: &[f64]) -> String {
     let across = |at: usize| at as f64 / (line.len() - 1) as f64 * 100.0;
-    line.iter()
-        .enumerate()
-        .map(|(at, y)| format!("{}{:.2} {y:.2}", if at == 0 { "M" } else { "L" }, across(at)))
-        .collect()
+    let points = line.iter().enumerate();
+    let points = points
+        .map(|(at, y)| format!("{}{:.2} {y:.2}", if at == 0 { "M" } else { "L" }, across(at)));
+    points.collect::<Vec<_>>().concat()
 }
 
 /// An example that says so: it has no figures, and it is nobody's price. The script draws the line
@@ -474,7 +491,8 @@ fn alert_view(ctx: &Ctx) -> Markup {
         (true, 0 | 1) => "Checked every minute, for US stocks and crypto.".to_owned(),
         (true, every) => format!("Checked every {every} minutes, for US stocks and crypto."),
     };
-    let soft = "transition-[opacity,transform] duration-[var(--dur-base)] motion-reduce:transition-none";
+    let soft =
+        "transition-[opacity,transform] duration-[var(--dur-base)] motion-reduce:transition-none";
     html! {
         div class="os-view group/alert flex h-full flex-col" data-alert-view data-phase="crossed" style=(format!("--cross:{:.2}%", 100.0 - cross)) {
             (view_bar("Alerts / Example", html! {
@@ -625,7 +643,7 @@ const HOUR: u32 = 3600;
 const AT: u32 = 47 * 60 + 10;
 
 fn comb(count: u32) -> String {
-    (0..count).map(|x| format!("M{x} 0V1")).collect()
+    (0..count).map(|x| format!("M{x} 0V1")).collect::<Vec<_>>().concat()
 }
 
 /// One mode's refreshes over an hour, with the moment being read. The script moves it.
@@ -652,21 +670,23 @@ fn freshness(ctx: &Ctx) -> Markup {
         (HOUR, "Cached", "1", "update an hour", "Up to 1 hour old", !live),
         (15, "Realtime", "240", "updates an hour", "Up to 15 s old", live),
     ];
-    let row = |index: usize, (every, mode, count, unit, oldest, here): (u32, &str, &str, &str, &str, bool)| {
-        let line = if index == 0 { "" } else { "border-t border-[var(--line)]" };
-        let tint = if here { "bg-[var(--tint)]" } else { "" };
-        html! {
-            div class=(format!("grid min-[996px]:grid-cols-[278px_1fr] {line}")) {
-                div class=(format!("relative flex items-baseline justify-between gap-x-4 px-[var(--cell)] py-4 max-[995px]:flex-wrap min-[996px]:flex-col min-[996px]:justify-center min-[996px]:border-r min-[996px]:border-[var(--line)] {tint}")) {
-                    @if here { span aria-hidden="true" class="absolute inset-y-0 left-0 w-0.5 bg-[var(--accent)]" {} }
-                    p class="os-mono text-[var(--muted)] max-[995px]:w-full" { (mode) @if here { " · " span class="text-[var(--accent)]" { "This server" } } }
-                    h3 class="flex items-baseline gap-3 min-[996px]:mt-1" { span class="os-h2" { (count) } span class="os-label whitespace-nowrap" { (unit) } }
-                    p class="os-mono min-[996px]:mt-1" { (oldest) }
+    let row =
+        |index: usize,
+         (every, mode, count, unit, oldest, here): (u32, &str, &str, &str, &str, bool)| {
+            let line = if index == 0 { "" } else { "border-t border-[var(--line)]" };
+            let tint = if here { "bg-[var(--tint)]" } else { "" };
+            html! {
+                div class=(format!("grid min-[996px]:grid-cols-[278px_1fr] {line}")) {
+                    div class=(format!("relative flex items-baseline justify-between gap-x-4 px-[var(--cell)] py-4 max-[995px]:flex-wrap min-[996px]:flex-col min-[996px]:justify-center min-[996px]:border-r min-[996px]:border-[var(--line)] {tint}")) {
+                        @if here { span aria-hidden="true" class="absolute inset-y-0 left-0 w-0.5 bg-[var(--accent)]" {} }
+                        p class="os-mono text-[var(--muted)] max-[995px]:w-full" { (mode) @if here { " · " span class="text-[var(--accent)]" { "This server" } } }
+                        h3 class="flex items-baseline gap-3 min-[996px]:mt-1" { span class="os-h2" { (count) } span class="os-label whitespace-nowrap" { (unit) } }
+                        p class="os-mono min-[996px]:mt-1" { (oldest) }
+                    }
+                    (hour_strip(every))
                 }
-                (hour_strip(every))
             }
-        }
-    };
+        };
     html! {
         section id="data" aria-label="Data" class="os-section" {
             (divider(3, "Data", SECTIONS))
@@ -854,7 +874,8 @@ const CODERS: [(&str, usize); 32] = [
 
 fn coder(index: usize, handle: &str, pulls: usize) -> Markup {
     let lead = pulls > 20;
-    let label = format!("{handle}, {pulls} merged pull request{}", if pulls == 1 { "" } else { "s" });
+    let label =
+        format!("{handle}, {pulls} merged pull request{}", if pulls == 1 { "" } else { "s" });
     html! {
         li class=(if lead { "ld-lead" } else { "ld-cell" }) {
             a href=(format!("https://github.com/{handle}")) rel="noopener" aria-label=(label) class="os-row-hover ld-person" {
@@ -925,18 +946,52 @@ fn questions(ctx: &Ctx) -> Markup {
         (true, false) => "Quotes on this server come from Yahoo Finance and can be delayed.",
     };
     let (short, email) = match (live, ctx.app.mailer.is_some()) {
-        (false, _) => ("Not on this server", "This server runs in cached mode, where alerts are off. In realtime mode they work like this."),
-        (true, false) => ("Not on this server", "This server can’t send email, so alerts show on your watchlist page."),
+        (false, _) => (
+            "Not on this server",
+            "This server runs in cached mode, where alerts are off. In realtime mode they work like this.",
+        ),
+        (true, false) => (
+            "Not on this server",
+            "This server can’t send email, so alerts show on your watchlist page.",
+        ),
         (true, true) => ("Yes", "Yes, once you have an account."),
     };
     let rows = [
-        ("What does it cost?", "Nothing", html! { b { "RustyStock is free." } " There is no paid plan. Run your own copy and it costs whatever your server does." }),
-        ("How fresh are the prices?", if live { "Seconds" } else { "Hourly" }, html! { b { (fresh) } " Charts come from TradingView. Some exchanges are delayed, and each chart shows its own label." }),
-        ("Which markets can I follow?", "Nine", html! { b { "Seven stock markets, plus crypto and forex." } " India, Germany and Poland have end-of-day charts. Saudi Arabia has delayed prices but no chart, because TradingView doesn’t allow it on other sites. Polish prices are delayed too." }),
-        ("Can it email me about a price?", short, html! { b { (email) } " Prices are checked every few minutes against your target or a moving average. Alerts work for US stocks and crypto." }),
-        ("Do I need an account?", "A free one", html! { b { "Yes, and it’s free." } " Look through " (inline_link("/s", "every S&P 500 and Nasdaq-100 company")) " first. Your account opens the full pages, and keeps a watchlist of up to 50 stocks and ten named lists." }),
-        ("Which languages does it speak?", "Three", html! { b { "English, Polish and Arabic." } " That covers the app, the sign-in pages and the emails, with Arabic laid out right to left." }),
-        ("What happens to my data?", "It stays here", html! { b { "Your account and lists sit in one file on this server." } " Whoever runs the server can read it, so pick one you trust, or run your own. You can delete your account at any time." }),
+        (
+            "What does it cost?",
+            "Nothing",
+            html! { b { "RustyStock is free." } " There is no paid plan. Run your own copy and it costs whatever your server does." },
+        ),
+        (
+            "How fresh are the prices?",
+            if live { "Seconds" } else { "Hourly" },
+            html! { b { (fresh) } " Charts come from TradingView. Some exchanges are delayed, and each chart shows its own label." },
+        ),
+        (
+            "Which markets can I follow?",
+            "Nine",
+            html! { b { "Seven stock markets, plus crypto and forex." } " India, Germany and Poland have end-of-day charts. Saudi Arabia has delayed prices but no chart, because TradingView doesn’t allow it on other sites. Polish prices are delayed too." },
+        ),
+        (
+            "Can it email me about a price?",
+            short,
+            html! { b { (email) } " Prices are checked every few minutes against your target or a moving average. Alerts work for US stocks and crypto." },
+        ),
+        (
+            "Do I need an account?",
+            "A free one",
+            html! { b { "Yes, and it’s free." } " Look through " (inline_link("/s", "every S&P 500 and Nasdaq-100 company")) " first. Your account opens the full pages, and keeps a watchlist of up to 50 stocks and ten named lists." },
+        ),
+        (
+            "Which languages does it speak?",
+            "Three",
+            html! { b { "English, Polish and Arabic." } " That covers the app, the sign-in pages and the emails, with Arabic laid out right to left." },
+        ),
+        (
+            "What happens to my data?",
+            "It stays here",
+            html! { b { "Your account and lists sit in one file on this server." } " Whoever runs the server can read it, so pick one you trust, or run your own. You can delete your account at any time." },
+        ),
     ];
     html! {
         section id="questions" aria-label="Questions" class="os-section" {

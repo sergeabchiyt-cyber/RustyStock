@@ -194,13 +194,13 @@ pub fn to_yahoo(symbol: &str) -> Option<String> {
         return Some(upper);
     }
     YAHOO.iter().find_map(|exchange| {
-        let ticker = upper
-            .strip_prefix(exchange.prefix)
-            .or_else(|| upper.strip_suffix(exchange.suffix))?;
+        let ticker =
+            upper.strip_prefix(exchange.prefix).or_else(|| upper.strip_suffix(exchange.suffix))?;
         if let Some((_, index)) = exchange.indices.iter().find(|(name, _)| *name == ticker) {
             return Some((*index).to_owned());
         }
-        let fits = |c: char| c.is_ascii_digit() || (!exchange.digits_only && c.is_ascii_uppercase());
+        let fits =
+            |c: char| c.is_ascii_digit() || (!exchange.digits_only && c.is_ascii_uppercase());
         (!ticker.is_empty() && ticker.chars().all(fits))
             .then(|| format!("{ticker}{}", exchange.suffix))
     })
@@ -222,7 +222,8 @@ pub fn yahoo_history(symbol: &str) -> Option<String> {
     let upper = symbol.trim().to_uppercase();
     if let Some(pair) = upper.strip_prefix("BINANCE:") {
         let coin = pair.strip_suffix("USDT")?;
-        let fits = (2..=15).contains(&coin.len()) && coin.chars().all(|c| c.is_ascii_alphanumeric());
+        let fits =
+            (2..=15).contains(&coin.len()) && coin.chars().all(|c| c.is_ascii_alphanumeric());
         return fits.then(|| format!("{coin}-USD"));
     }
     let (ticker, class) = upper.split_once('.').map_or((&*upper, None), |(t, c)| (t, Some(c)));

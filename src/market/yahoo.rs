@@ -188,11 +188,8 @@ impl Yahoo {
 fn parse_daily(body: &Value, currency: &str) -> Option<Daily> {
     let result = &body["chart"]["result"][0];
     let meta = &result["meta"];
-    let closes: Vec<f64> = result["indicators"]["quote"][0]["close"]
-        .as_array()?
-        .iter()
-        .filter_map(number)
-        .collect();
+    let closes: Vec<f64> =
+        result["indicators"]["quote"][0]["close"].as_array()?.iter().filter_map(number).collect();
     let last = *closes.last()?;
     let before = closes.len().checked_sub(2).map(|at| closes[at]);
     let price = number(&meta["regularMarketPrice"]).unwrap_or(last);
@@ -238,8 +235,7 @@ fn parse_quote(row: &Value) -> Option<Quote> {
 }
 
 fn parse_company(r: &Value) -> Company {
-    let (price, detail, stats) =
-        (&r["price"], &r["summaryDetail"], &r["defaultKeyStatistics"]);
+    let (price, detail, stats) = (&r["price"], &r["summaryDetail"], &r["defaultKeyStatistics"]);
     let positive = |v: &Value| number(v).filter(|n| *n > 0.0);
     let is_company = price["quoteType"] == "EQUITY";
     let earnings = number(&r["calendarEvents"]["earnings"]["earningsDate"][0]);

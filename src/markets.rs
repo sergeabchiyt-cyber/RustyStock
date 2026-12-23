@@ -19,7 +19,10 @@ pub const DAY: i64 = 24 * 60;
 #[serde(untagged)]
 pub enum Hours {
     /// Minutes of the local day.
-    Session { open: i64, close: i64 },
+    Session {
+        open: i64,
+        close: i64,
+    },
     Round(RoundTheClock),
 }
 
@@ -234,7 +237,9 @@ impl Market {
             (_, Some(minutes), _) => format!("Closes in {}", format_span(minutes)),
             (_, None, Some(minutes)) => format!("Opens in {}", format_span(minutes)),
             // No countdown to a day that may turn out to be a holiday.
-            (Hours::Session { open, .. }, None, None) => format!("Usually opens at {}", clock(open)),
+            (Hours::Session { open, .. }, None, None) => {
+                format!("Usually opens at {}", clock(open))
+            }
         };
         let status = match state.status {
             Status::Open => "Open",
@@ -242,7 +247,13 @@ impl Market {
             Status::Holiday => "Holiday",
             Status::Regular => "Regular hours",
         };
-        Now { open, time: clock(state.minutes), at: state.minutes as f64 / DAY as f64, status, next }
+        Now {
+            open,
+            time: clock(state.minutes),
+            at: state.minutes as f64 / DAY as f64,
+            status,
+            next,
+        }
     }
 }
 
@@ -279,12 +290,14 @@ pub fn new_york_session(now: DateTime<Utc>) -> (bool, String) {
         let word = if open { "Market open" } else { "Regular hours" };
         return (open, format!("{word} · closes in {}", format_span(minutes)));
     }
-    let opens = state.opens_in.map(|m| format!(" · opens in {}", format_span(m))).unwrap_or_default();
+    let opens =
+        state.opens_in.map(|m| format!(" · opens in {}", format_span(m))).unwrap_or_default();
     if state.status == Status::Holiday {
         return (false, format!("Closed for a holiday{opens}"));
     }
     if let Hours::Session { open, close } = us.hours {
-        if state.minutes >= PRE_MARKET && state.opens_in.is_some_and(|m| state.minutes + m == open) {
+        if state.minutes >= PRE_MARKET && state.opens_in.is_some_and(|m| state.minutes + m == open)
+        {
             return (false, format!("Pre-market{opens}"));
         }
         let today = now.with_timezone(&us.time_zone).date_naive();

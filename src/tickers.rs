@@ -23,8 +23,8 @@ struct File {
 
 /// Sorted by symbol.
 pub static TICKERS: LazyLock<Vec<Ticker>> = LazyLock::new(|| {
-    let file: File =
-        serde_json::from_str(include_str!("../data/us-tickers.json")).expect("data/us-tickers.json");
+    let file: File = serde_json::from_str(include_str!("../data/us-tickers.json"))
+        .expect("data/us-tickers.json");
     file.tickers
 });
 
@@ -35,7 +35,8 @@ static BY_SYMBOL: LazyLock<HashMap<&'static str, usize>> = LazyLock::new(|| {
 /// Finds `BRK.B`, and `BRK-B` as other sites write it.
 pub fn find(symbol: &str) -> Option<&'static Ticker> {
     let symbol = symbol.trim().to_uppercase();
-    let at = BY_SYMBOL.get(symbol.as_str()).or_else(|| BY_SYMBOL.get(symbol.replace('-', ".").as_str()));
+    let at =
+        BY_SYMBOL.get(symbol.as_str()).or_else(|| BY_SYMBOL.get(symbol.replace('-', ".").as_str()));
     at.map(|at| &TICKERS[*at])
 }
 
@@ -89,7 +90,8 @@ impl Ticker {
             "" => String::new(),
             sub => format!(" ({sub})"),
         };
-        let names: Vec<_> = self.indexes.iter().map(|id| format!("the {}", index_label(id))).collect();
+        let names: Vec<_> =
+            self.indexes.iter().map(|id| format!("the {}", index_label(id))).collect();
         let member = match names.as_slice() {
             [] => String::new(),
             [only] => format!(" It is in {only}."),

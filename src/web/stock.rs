@@ -5,7 +5,10 @@ use super::{
     AppError, Ctx, SignedIn,
     shell::{Page, short_symbol, starred},
     site,
-    ui::{Panel, Widget, back, change_pill, company_logo, empty_state, freshness, icon, widget, widget_config},
+    ui::{
+        Panel, Widget, back, change_pill, company_logo, empty_state, freshness, icon, widget,
+        widget_config,
+    },
     watchlist::alert_dialog,
 };
 use crate::{
@@ -81,8 +84,11 @@ pub async fn show(
     let watched = starred(&lists).iter().any(|(each, _)| *each == symbol);
     let qualified = qualify(&tradingview, exchange.as_deref());
     let boxed = |name, height, config| {
-        Panel { body_class: "overflow-hidden", ..Panel::default() }
-            .show(widget(name, height, widget_config(lang, config)))
+        Panel { body_class: "overflow-hidden", ..Panel::default() }.show(widget(
+            name,
+            height,
+            widget_config(lang, config),
+        ))
     };
 
     let body = html! {
@@ -149,7 +155,13 @@ pub fn watch_button(ctx: &Ctx, symbol: &str, company: &str, watched: bool, small
     }
 }
 
-fn header(ctx: &Ctx, symbol: &str, quote: Option<&Quote>, company: &Company, watched: bool) -> Markup {
+fn header(
+    ctx: &Ctx,
+    symbol: &str,
+    quote: Option<&Quote>,
+    company: &Company,
+    watched: bool,
+) -> Markup {
     let lang = ctx.lang;
     // US listings are quoted in dollars, whatever the company reports in.
     let money = |value: Option<f64>| match value.filter(|value| *value > 0.0) {
@@ -160,23 +172,38 @@ fn header(ctx: &Ctx, symbol: &str, quote: Option<&Quote>, company: &Company, wat
     let known = tickers::find(symbol).map(|ticker| ticker.name.as_str());
     let name = company.name.as_deref().or(known).unwrap_or(symbol);
     let ratios = &company.ratios;
-    let range = quote.and_then(|quote| Some((quote.low?, quote.high?))).filter(|(low, _)| *low > 0.0);
+    let range =
+        quote.and_then(|quote| Some((quote.low?, quote.high?))).filter(|(low, _)| *low > 0.0);
     let mut stats = vec![
         ("StockHeader.open", "calendar-clock", money(quote.and_then(|quote| quote.open))),
         (
             "StockHeader.dayRange",
             "move-vertical",
-            or_dash(range.map(|(low, high)| format!("{} – {}", money(Some(low)), money(Some(high))))),
+            or_dash(
+                range.map(|(low, high)| format!("{} – {}", money(Some(low)), money(Some(high)))),
+            ),
         ),
         ("StockHeader.prevClose", "gauge", money(quote.and_then(|quote| quote.previous_close))),
     ];
     if company.is_company {
         stats.extend([
-            ("StockHeader.marketCap", "landmark", or_dash(company.market_cap.and_then(numbers::market_cap))),
+            (
+                "StockHeader.marketCap",
+                "landmark",
+                or_dash(company.market_cap.and_then(numbers::market_cap)),
+            ),
             ("StockHeader.eps", "coins", or_dash(ratios.eps.map(|eps| price(eps, "USD")))),
             ("StockHeader.pe", "scale", or_dash(ratios.pe.map(|pe| fixed(pe, 1)))),
-            ("StockHeader.dividendYield", "percent", or_dash(ratios.dividend_yield.map(|y| format!("{}%", fixed(y, 2))))),
-            ("StockHeader.nextEarnings", "calendar-days", or_dash(company.next_earnings.map(|day| numbers::short_date(lang, day)))),
+            (
+                "StockHeader.dividendYield",
+                "percent",
+                or_dash(ratios.dividend_yield.map(|y| format!("{}%", fixed(y, 2)))),
+            ),
+            (
+                "StockHeader.nextEarnings",
+                "calendar-days",
+                or_dash(company.next_earnings.map(|day| numbers::short_date(lang, day))),
+            ),
         ]);
     }
     let about: Vec<&str> =
@@ -224,11 +251,18 @@ fn header(ctx: &Ctx, symbol: &str, quote: Option<&Quote>, company: &Company, wat
 
 /// Everything our quote services can't price, so TradingView's panel stands in. It blocks Tadawul
 /// and has Warsaw at the end of the day only, so those show Yahoo's delayed price instead.
-fn plain_header(ctx: &Ctx, symbol: &str, tradingview: &str, quote: Option<&Daily>, watched: bool) -> Markup {
+fn plain_header(
+    ctx: &Ctx,
+    symbol: &str,
+    tradingview: &str,
+    quote: Option<&Daily>,
+    watched: bool,
+) -> Markup {
     let lang = ctx.lang;
     let from_yahoo = to_yahoo(symbol).is_some();
     let hide_panel = quote.is_some() || (from_yahoo && !has_chart(tradingview));
-    let source = if from_yahoo { "StockHeader.quoteViaYahoo" } else { "StockHeader.quoteViaTradingView" };
+    let source =
+        if from_yahoo { "StockHeader.quoteViaYahoo" } else { "StockHeader.quoteViaTradingView" };
     let name = quote.map(|quote| quote.name.as_str()).filter(|name| !name.is_empty());
     html! {
         section class="hatch" {
@@ -366,14 +400,31 @@ fn no_chart(lang: Lang, tradingview: &str) -> Markup {
         sub: Some(html! { (lang.t("StockPage.chartUnavailableSub")) }),
         ..Panel::default()
     }
-    .show(empty_state("chart-candlestick", lang.t("StockPage.chartUnavailableTitle"), &text, "py-14", link))
+    .show(empty_state(
+        "chart-candlestick",
+        lang.t("StockPage.chartUnavailableTitle"),
+        &text,
+        "py-14",
+        link,
+    ))
 }
 
 // ---- company ----
 
-fn company_facts(lang: Lang, ticker: &Ticker, company: Option<&edgar::Company>, asked: bool) -> Markup {
+fn company_facts(
+    lang: Lang,
+    ticker: &Ticker,
+    company: Option<&edgar::Company>,
+    asked: bool,
+) -> Markup {
     let none = || html! { (lang.t("StockSections.none")) };
-    let text = |text: &str| if text.is_empty() { none() } else { html! { (text) } };
+    let text = |text: &str| {
+        if text.is_empty() {
+            none()
+        } else {
+            html! { (text) }
+        }
+    };
     let report = |filing: Option<&Filing>| match filing {
         None => none(),
         Some(filing) => html! {
@@ -389,7 +440,8 @@ fn company_facts(lang: Lang, ticker: &Ticker, company: Option<&edgar::Company>, 
         ("StockSections.index", text(&indexes.join(", "))),
     ];
     if let Some(company) = company {
-        let year_end = company.fiscal_year_end.map(|(month, day)| numbers::month_day(lang, month, day));
+        let year_end =
+            company.fiscal_year_end.map(|(month, day)| numbers::month_day(lang, month, day));
         let code: Vec<&str> = [company.sic.as_str(), company.sic_description.as_str()]
             .into_iter()
             .filter(|text| !text.is_empty())
@@ -464,7 +516,10 @@ fn sentiment_card(lang: Lang, found: &adanos::Sentiment) -> Markup {
         (lang.t("StockSentiment.bullishAvg"), score(found.bullish, "%")),
         (
             lang.t("StockSentiment.coverage"),
-            lang.f("StockSentiment.coverageValue", &[("count", sources.into()), ("total", 4i64.into())]),
+            lang.f(
+                "StockSentiment.coverageValue",
+                &[("count", sources.into()), ("total", 4i64.into())],
+            ),
         ),
     ];
     let alignment = match found.alignment {
@@ -473,16 +528,23 @@ fn sentiment_card(lang: Lang, found: &adanos::Sentiment) -> Markup {
         "mixed" => "text-warn",
         _ => "text-muted-foreground",
     };
-    let words = lang.find(&format!("StockSentiment.alignment.{}", found.alignment)).unwrap_or_default();
+    let words =
+        lang.find(&format!("StockSentiment.alignment.{}", found.alignment)).unwrap_or_default();
     let row = |source: &adanos::Insight| {
         let polymarket = source.source == adanos::Source::Polymarket;
-        let metric = if polymarket { "StockSentiment.metric.trades" } else { "StockSentiment.metric.mentions" };
+        let metric = if polymarket {
+            "StockSentiment.metric.trades"
+        } else {
+            "StockSentiment.metric.mentions"
+        };
         let label = match source.source {
             adanos::Source::News => lang.t("StockSentiment.newsSource"),
             other => other.label(),
         };
         let pill = match (source.bullish, source.trend) {
-            (Some(bullish), _) => lang.f("StockSentiment.bullPct", &[("pct", fixed(bullish, 0).into())]),
+            (Some(bullish), _) => {
+                lang.f("StockSentiment.bullPct", &[("pct", fixed(bullish, 0).into())])
+            }
             (None, Some(trend)) => {
                 lang.find(&format!("StockSentiment.trend.{trend}")).unwrap_or(trend).to_owned()
             }
@@ -584,7 +646,13 @@ fn scored_news(lang: Lang, symbol: &str, stories: &Arc<Vec<Story>>) -> Markup {
 pub fn news_list(lang: Lang, news: &[Article]) -> Markup {
     let now = chrono::Utc::now().timestamp();
     if news.is_empty() {
-        return empty_state("newspaper", lang.t("NewsList.emptyTitle"), lang.t("NewsList.emptyBody"), "", html! {});
+        return empty_state(
+            "newspaper",
+            lang.t("NewsList.emptyTitle"),
+            lang.t("NewsList.emptyBody"),
+            "",
+            html! {},
+        );
     }
     html! {
         ul class="row-list" {

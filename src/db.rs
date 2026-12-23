@@ -316,7 +316,8 @@ impl Db {
 
     pub async fn set_lang(&self, id: i64, lang: Lang) -> Result<()> {
         self.call(move |c| {
-            c.execute("UPDATE users SET lang = ?2 WHERE id = ?1", params![id, lang.code()]).map(drop)
+            c.execute("UPDATE users SET lang = ?2 WHERE id = ?1", params![id, lang.code()])
+                .map(drop)
         })
         .await
     }
@@ -919,7 +920,8 @@ mod tests {
     #[tokio::test]
     async fn a_social_sign_in_never_joins_another_account() {
         let (db, id) = with_user().await;
-        let try_with = |email, allow| db.social_user("github", "42".into(), person(email, None), allow);
+        let try_with =
+            |email, allow| db.social_user("github", "42".into(), person(email, None), allow);
         assert_eq!(try_with("a@b.c", true).await.unwrap(), Some(Social::EmailTaken));
         assert_eq!(try_with("new@b.c", false).await.unwrap(), None);
         let Some(Social::New(new)) = try_with("new@b.c", true).await.unwrap() else { panic!() };

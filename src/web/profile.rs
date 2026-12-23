@@ -19,7 +19,13 @@ use serde::Deserialize;
 use std::time::Duration;
 
 /// Single-choice pills for short lists: every choice is visible and one tap away.
-fn chips(lang: Lang, name: &str, label: &str, options: &[(&str, &'static str)], picked: &str) -> Markup {
+fn chips(
+    lang: Lang,
+    name: &str,
+    label: &str,
+    options: &[(&str, &'static str)],
+    picked: &str,
+) -> Markup {
     html! {
         fieldset class="flex flex-col gap-2" {
             legend class="form-label mb-2" { (label) }
@@ -42,14 +48,20 @@ pub async fn show(SignedIn(ctx, user): SignedIn) -> Result<Response, AppError> {
     let alerts = app.db.alerts(user.id).await?;
     let providers = app.db.providers(user.id).await?;
     let active = alerts.iter().filter(|alert| alert.triggered.is_none()).count();
-    let alerts_label =
-        if app.config.alerts_enabled() { "ProfilePage.statActiveAlerts" } else { "ProfilePage.statPausedAlerts" };
+    let alerts_label = if app.config.alerts_enabled() {
+        "ProfilePage.statActiveAlerts"
+    } else {
+        "ProfilePage.statPausedAlerts"
+    };
     let stats = [
         (t("ProfilePage.statWatching"), starred(&lists).len(), "star"),
         (t(alerts_label), active, "bell"),
     ];
-    let mut methods: Vec<&str> = user.has_password.then(|| t("ProfilePage.methodCredential")).into_iter().collect();
-    methods.extend(providers.iter().map(|id| auth::Provider::parse(id).map_or(id.as_str(), |it| it.label())));
+    let mut methods: Vec<&str> =
+        user.has_password.then(|| t("ProfilePage.methodCredential")).into_iter().collect();
+    methods.extend(
+        providers.iter().map(|id| auth::Provider::parse(id).map_or(id.as_str(), |it| it.label())),
+    );
     let joined = DateTime::from_timestamp(user.created_at, 0).unwrap_or_default().date_naive();
     let since = lang.f("ProfilePage.memberSince", &[("date", month_year(lang, joined).into())]);
     let profile = &user.profile;
@@ -175,7 +187,10 @@ pub struct Details {
     industry: String,
 }
 
-pub async fn save(SignedIn(ctx, user): SignedIn, Form(form): Form<Details>) -> Result<Response, AppError> {
+pub async fn save(
+    SignedIn(ctx, user): SignedIn,
+    Form(form): Form<Details>,
+) -> Result<Response, AppError> {
     let Some(name) = clean_name(&form.name) else {
         return Ok(answer(&ctx, Flash::bad("Errors.nameLength", [])));
     };
@@ -208,7 +223,9 @@ pub async fn change_password(
             return Ok(answer(&ctx, Flash::bad("Errors.tooManyAttempts", [])));
         }
         let stored = app.db.password_hash(user.email).await?.and_then(|(_, hash)| hash);
-        if form.current.len() > auth::PASSWORD_MAX || !auth::check_password(form.current, stored).await {
+        if form.current.len() > auth::PASSWORD_MAX
+            || !auth::check_password(form.current, stored).await
+        {
             return Ok(answer(&ctx, Flash::bad("Errors.currentPasswordWrong", [])));
         }
     }
