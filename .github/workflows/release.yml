@@ -1,0 +1,64 @@
+name: Release
+
+# Pushing a tag such as v0.1.0 builds the program for each system and publishes the files,
+# so nobody has to compile it.
+on:
+  push:
+    tags: ["v*"]
+  # Builds the files without publishing them.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, from: rustystock.exe, to: RustyStock-windows-x64.exe }
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, from: rustystock, to: rustystock-linux-x64 }
+          - { os: macos-latest, target: aarch64-apple-darwin, from: rustystock, to: rustystock-macos-arm64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Puts Microsoft's C runtime inside the .exe, so it needs no separate install.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.85 --profile minimal && rustup default 1.85 && rustup target add ${{ matrix.target }}
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - run: mv target/${{ matrix.target }}/release/${{ matrix.from }} ${{ matrix.to }}
+      - name: The program starts and answers
+        run: |
+          ./${{ matrix.to }} &
+          sleep 5
+          ./${{ matrix.to }} healthcheck
+          kill $!
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.to }}
+          path: ${{ matrix.to }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - run: sha256sum * | tee SHA256SUMS.txt
+        working-directory: files
+      - run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "RustyStock $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

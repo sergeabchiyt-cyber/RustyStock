@@ -21,6 +21,17 @@ OpenStock is made by the [Open Dev Society](https://opendevsociety.org) and its 
 
 ## Run it
 
+### Download it
+
+The [Releases page](https://github.com/sergeabchiyt-cyber/RustyStock/releases) has one ready-made file for each system, with nothing to install:
+
+- **Windows 10 and 11:** put `RustyStock-windows-x64.exe` in its own folder and double-click it. The file isn't signed, so Windows may warn you first: choose **More info**, then **Run anyway**.
+- **Linux and macOS:** run `chmod +x` on the file, then start it from a terminal.
+
+Then open <http://localhost:3000>. Your accounts and lists are in `rustystock.db`, which appears in the same folder. A `.env` file with [settings](#settings) goes there too.
+
+### Build it
+
 You need [Rust](https://rustup.rs) 1.85 or newer and a C compiler, which SQLite is built with.
 
 ```sh
@@ -30,6 +41,8 @@ cargo run --release
 ```
 
 Then open <http://localhost:3000>. The database is created on the first start.
+
+Compiling leaves several hundred megabytes in `target/`. The program itself is one file of about 17 MB, `target/release/rustystock`. Copy it somewhere else, and `cargo clean` frees the rest.
 
 With Docker:
 
@@ -90,6 +103,8 @@ cargo test --test live -- --ignored     # the real Yahoo Finance and SEC
 cargo clippy --all-targets
 cargo fmt
 ```
+
+Pushing a tag such as `v0.1.0` builds the ready-made files and publishes them as a release.
 
 | Where | What |
 | --- | --- |

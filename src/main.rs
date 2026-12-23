@@ -1,5 +1,9 @@
 use rustystock::{AppState, config::Config, db::Db, jobs, web};
-use std::{net::SocketAddr, process::ExitCode};
+use std::{
+    io::{IsTerminal, stdin},
+    net::SocketAddr,
+    process::ExitCode,
+};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const HELP: &str = "\
@@ -29,12 +33,16 @@ async fn main() -> ExitCode {
         println!("rustystock {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "rustystock=info,tower_http=warn".into()),
-        )
-        .init();
+    let log = tracing_subscriber::fmt().with_env_filter(
+        tracing_subscriber::EnvFilter::try_from_default_env()
+            .unwrap_or_else(|_| "rustystock=info,tower_http=warn".into()),
+    );
+    // The window Windows opens on a double-click can print color codes as text.
+    if cfg!(windows) {
+        log.with_ansi(false).init()
+    } else {
+        log.init()
+    }
     let result = match Config::from_env() {
         Err(error) => Err(format!("bad setting: {error}")),
         Ok(config) => match command.as_str() {
@@ -48,6 +56,11 @@ async fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             eprintln!("{message}");
+            // After a double-click, that window closes with the program and takes the message along.
+            if cfg!(windows) && std::env::args().len() == 1 && stdin().is_terminal() {
+                eprintln!("Press Enter to close.");
+                let _ = stdin().read_line(&mut String::new());
+            }
             ExitCode::FAILURE
         }
     }
