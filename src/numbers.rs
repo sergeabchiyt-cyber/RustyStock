@@ -199,21 +199,30 @@ pub fn short_date(lang: Lang, day: NaiveDate) -> String {
 
 /// The moment an email was written: "Sun, Dec 20, 2026, 14:30 UTC".
 pub fn stamp(lang: Lang, at: DateTime<Utc>) -> String {
-    format!("{}, {:02}:{:02} UTC", short_date(lang, at.date_naive()), at.hour(), at.minute())
+    const DAYS: [[&str; 7]; 3] = [
+        ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+        ["pon.", "wt.", "śr.", "czw.", "pt.", "sob.", "niedz."],
+        ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"],
+    ];
+    let day = DAYS[lang as usize][at.weekday().num_days_from_monday() as usize];
+    let comma = if lang == Lang::Ar { "،" } else { "," };
+    let date = short_date(lang, at.date_naive());
+    format!("{day}{comma} {date}{comma} {:02}:{:02} UTC", at.hour(), at.minute())
 }
 
-/// "3 hours ago", rounded to the nearest unit as `Intl.RelativeTimeFormat` callers do.
+/// "3 hours ago", rounded to the nearest whole unit.
 pub fn ago(lang: Lang, seconds: i64) -> String {
     let seconds = seconds.max(0);
-    let (n, unit) = match seconds {
-        0..60 => (seconds, 0),
-        60..3600 => (seconds / 60, 1),
-        3600..86_400 => (seconds / 3600, 2),
-        86_400..604_800 => (seconds / 86_400, 3),
-        604_800..2_592_000 => (seconds / 604_800, 4),
-        2_592_000..31_536_000 => (seconds / 2_592_000, 5),
-        _ => (seconds / 31_536_000, 6),
+    let (length, unit) = match seconds {
+        0..60 => (1, 0),
+        60..3600 => (60, 1),
+        3600..86_400 => (3600, 2),
+        86_400..604_800 => (86_400, 3),
+        604_800..2_628_000 => (604_800, 4),
+        2_628_000..31_536_000 => (2_628_000, 5),
+        _ => (31_536_000, 6),
     };
+    let n = (seconds + length / 2) / length;
     match lang {
         Lang::En => {
             let unit = ["second", "minute", "hour", "day", "week", "month", "year"][unit];

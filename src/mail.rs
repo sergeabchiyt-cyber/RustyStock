@@ -1,9 +1,6 @@
 //! Outgoing email over SMTP. Without SMTP settings nothing is sent and the app says so.
 
-use crate::{
-    config::{Smtp, SmtpTls},
-    i18n::{Lang, m},
-};
+use crate::config::{Smtp, SmtpTls};
 use lettre::{
     AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
     message::{
@@ -12,7 +9,6 @@ use lettre::{
     },
     transport::smtp::authentication::Credentials,
 };
-use maud::{DOCTYPE, Markup, html};
 
 pub struct Mailer {
     transport: AsyncSmtpTransport<Tokio1Executor>,
@@ -83,46 +79,5 @@ impl Mailer {
         }
         self.transport.send(message).await?;
         Ok(())
-    }
-}
-
-/// The frame around every email. Mail clients ignore stylesheets, so styles are inline.
-pub fn frame(lang: Lang, heading: &str, body: Markup, footer: Markup) -> String {
-    html! {
-        (DOCTYPE)
-        html lang=(lang.code()) dir=(lang.dir()) {
-            head { meta charset="utf-8"; title { (heading) } }
-            body style="margin:0;background:#e9ecec;color:#15191a;font:16px/1.55 Arial,sans-serif" {
-                div style="max-width:560px;margin:0 auto;padding:32px 24px" {
-                    p style="margin:0 0 24px;font-weight:bold" { "RustyStock" }
-                    h1 style="margin:0 0 16px;font-size:24px;line-height:1.25" { (heading) }
-                    (body)
-                    div style="margin-top:32px;padding-top:16px;border-top:1px solid #c3cac9;font-size:13px;color:#4e5859" {
-                        (footer)
-                        p style="margin:8px 0 0" { (lang.t(m::DISCLAIMER)) }
-                    }
-                }
-            }
-        }
-    }
-    .into_string()
-}
-
-pub fn button(label: &str, url: &str) -> Markup {
-    html! {
-        p style="margin:24px 0" {
-            a href=(url) style="display:inline-block;background:#15191a;color:#ffffff;padding:12px 20px;text-decoration:none;font-weight:bold" { (label) }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn frame_escapes_and_sets_direction() {
-        let html = frame(Lang::Ar, "<b>", html! { p { "x" } }, html! {});
-        assert!(html.contains("dir=\"rtl\"") && html.contains("&lt;b&gt;"));
     }
 }

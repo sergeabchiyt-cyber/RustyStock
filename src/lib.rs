@@ -5,8 +5,7 @@ pub mod auth;
 pub mod cache;
 pub mod config;
 pub mod db;
-pub mod format;
-pub mod i18n;
+pub mod emails;
 pub mod jobs;
 pub mod limiter;
 pub mod lists;
@@ -20,9 +19,7 @@ pub mod numbers;
 pub mod sma;
 pub mod symbols;
 pub mod tickers;
-pub mod ta;
-pub mod treemap;
-pub mod web;
+//pub mod web;
 
 use std::{sync::Arc, time::Duration};
 
@@ -42,7 +39,7 @@ impl AppState {
         Ok(Arc::new(Self {
             market: market::Market::new(&config),
             mailer: config.smtp.as_ref().map(mail::Mailer::new).transpose()?,
-            ai: config.ai.as_ref().map(ai::AiClient::new),
+            ai: (!config.ai.is_empty()).then(|| ai::AiClient::new(&config.ai)),
             limiter: limiter::Limiter::default(),
             http: reqwest::Client::builder()
                 .timeout(Duration::from_secs(10))

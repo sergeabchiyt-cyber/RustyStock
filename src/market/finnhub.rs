@@ -1,119 +1,231 @@
-//! Optional real-time US prices from Finnhub. Several free keys can be pooled;
-//! each one is kept under its 60 requests a minute.
+//! Finnhub: US quotes, company data, news and search. Ported from OpenStock's
+//! `lib/actions/finnhub.actions.ts`.
 
-use super::Quote;
-use futures_util::future::join_all;
-use serde::Deserialize;
-use std::{
-    sync::{
-        Mutex,
-        atomic::{AtomicUsize, Ordering},
-    },
-    time::{Duration, Instant},
+use super::{Error, Quote, http_client};
+use crate::{
+    metrics::Metric,
+    symbols::{exact_first, exchange_for_mic},
 };
+use serde::{Deserialize, de::DeserializeOwned};
+use std::{
+    collections::HashMap,
+    sync::atomic::{AtomicUsize, Ordering},
+    time::Duration,
+};
+use tokio::sync::Semaphore;
 
-const PER_MINUTE: u32 = 55;
-
-struct Key {
-    value: String,
-    window: Mutex<(Instant, u32)>,
-}
+/// Finnhub stalls bursts of parallel requests from one key, so calls wait their turn.
+const IN_FLIGHT_PER_KEY: usize = 2;
 
 pub struct Finnhub {
     http: reqwest::Client,
     base: String,
-    keys: Vec<Key>,
-    next: AtomicUsize,
+    /// Each free key has its own 60 requests a minute, so more keys mean more quota.
+    keys: Vec<String>,
+    next_key: AtomicUsize,
+    slots: Semaphore,
 }
 
-#[derive(Deserialize)]
-struct Tick {
-    /// Current price; 0 when Finnhub doesn't know the symbol.
-    c: f64,
-    d: Option<f64>,
-    dp: Option<f64>,
-    h: Option<f64>,
-    l: Option<f64>,
-    t: i64,
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Profile {
+    pub country: Option<String>,
+    /// The one the company reports in.
+    pub currency: Option<String>,
+    pub exchange: Option<String>,
+    pub name: Option<String>,
+    /// In millions, and not always in dollars; see `metrics::dollar_cap`.
+    pub market_capitalization: Option<f64>,
+    pub share_outstanding: Option<f64>,
+    pub finnhub_industry: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Article {
+    #[serde(default)]
+    pub id: i64,
+    #[serde(default)]
+    pub headline: String,
+    #[serde(default)]
+    pub summary: String,
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub datetime: i64,
+}
+
+impl Article {
+    pub fn complete(&self) -> bool {
+        !self.headline.trim().is_empty()
+            && !self.summary.trim().is_empty()
+            && (self.url.starts_with("https://") || self.url.starts_with("http://"))
+            && self.datetime > 0
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hit {
+    pub symbol: String,
+    pub name: String,
+    pub exchange: String,
+    pub kind: String,
+}
+
+/// Suffixes a search result's exchange can be read from.
+const SUFFIXES: [&str; 44] = [
+    "AS", "AT", "AX", "BA", "BK", "BO", "BR", "CO", "DE", "F", "HE", "HK", "IL", "IS", "JK", "JO",
+    "KL", "KQ", "KS", "L", "LS", "MC", "MI", "MX", "NS", "NZ", "OL", "PA", "PR", "SA", "SI", "SR",
+    "SS", "ST", "SW", "SZ", "T", "TA", "TO", "TW", "TWO", "V", "VI", "WA",
+];
+
+fn exchange_label(symbol: &str) -> &str {
+    symbol
+        .rsplit_once('.')
+        .and_then(|(_, suffix)| SUFFIXES.iter().find(|known| **known == suffix))
+        .copied()
+        .unwrap_or("US")
+}
+
+fn encode(symbol: &str) -> String {
+    super::encode(symbol)
 }
 
 impl Finnhub {
     pub fn new(base: &str, keys: &[String]) -> Self {
         Self {
-            http: reqwest::Client::builder()
-                .timeout(Duration::from_secs(5))
-                .build()
-                .expect("HTTP client"),
+            http: http_client(Duration::from_secs(5)),
             base: base.to_owned(),
-            keys: keys
-                .iter()
-                .map(|value| Key { value: value.clone(), window: Mutex::new((Instant::now(), 0)) })
-                .collect(),
-            next: AtomicUsize::new(0),
+            keys: keys.to_vec(),
+            next_key: AtomicUsize::new(0),
+            slots: Semaphore::new(IN_FLIGHT_PER_KEY * keys.len().max(1)),
         }
     }
 
-    /// The next key with room left this minute.
-    fn key(&self) -> Option<&str> {
-        let start = self.next.fetch_add(1, Ordering::Relaxed);
-        (0..self.keys.len()).find_map(|offset| {
-            let key = &self.keys[(start + offset) % self.keys.len()];
-            let mut window = key.window.lock().expect("key lock");
-            if window.0.elapsed() >= Duration::from_secs(60) {
-                *window = (Instant::now(), 0);
+    async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, Error> {
+        let _slot = self.slots.acquire().await.map_err(|_| Error::Status(503))?;
+        let mut answer = Err(Error::Status(429));
+        for _ in 0..self.keys.len() {
+            let turn = self.next_key.fetch_add(1, Ordering::Relaxed);
+            let key = &self.keys[turn % self.keys.len()];
+            let url = format!("{}{path}", self.base);
+            let response = self.http.get(url).header("X-Finnhub-Token", key).send().await?;
+            let status = response.status();
+            if status.is_success() {
+                return Ok(response.json().await?);
             }
-            (window.1 < PER_MINUTE).then(|| {
-                window.1 += 1;
-                key.value.as_str()
+            answer = Err(Error::Status(status.as_u16()));
+            // This key is out of quota for the minute; the next one gets a turn.
+            if status.as_u16() != 429 {
+                break;
+            }
+        }
+        answer
+    }
+
+    /// A symbol Finnhub doesn't know comes back as a quote of zero.
+    pub async fn quote(&self, symbol: &str) -> Result<Quote, Error> {
+        self.get(&format!("/quote?symbol={}", encode(symbol))).await
+    }
+
+    pub async fn profile(&self, symbol: &str) -> Result<Profile, Error> {
+        self.get(&format!("/stock/profile2?symbol={}", encode(symbol))).await
+    }
+
+    pub async fn metric(&self, symbol: &str) -> Result<Metric, Error> {
+        #[derive(Deserialize)]
+        struct Body {
+            #[serde(default)]
+            metric: Metric,
+        }
+        let path = format!("/stock/metric?symbol={}&metric=all", encode(symbol));
+        Ok(self.get::<Body>(&path).await?.metric)
+    }
+
+    /// The next report's date (YYYY-MM-DD). An estimate until the company confirms it.
+    pub async fn next_earnings(&self, symbol: &str) -> Result<Option<String>, Error> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Body {
+            #[serde(default)]
+            earnings_calendar: Vec<Row>,
+        }
+        #[derive(Deserialize)]
+        struct Row {
+            date: Option<String>,
+        }
+        let today = chrono::Utc::now().date_naive();
+        let path = format!(
+            "/calendar/earnings?symbol={}&from={today}&to={}",
+            encode(symbol),
+            today + chrono::Duration::days(120)
+        );
+        let body: Body = self.get(&path).await?;
+        Ok(body.earnings_calendar.into_iter().filter_map(|row| row.date).min())
+    }
+
+    pub async fn company_news(&self, symbol: &str) -> Result<Vec<Article>, Error> {
+        let today = chrono::Utc::now().date_naive();
+        let path = format!(
+            "/company-news?symbol={}&from={}&to={today}",
+            encode(symbol),
+            today - chrono::Duration::days(5)
+        );
+        self.get(&path).await
+    }
+
+    pub async fn market_news(&self) -> Result<Vec<Article>, Error> {
+        self.get("/news?category=general").await
+    }
+
+    pub async fn search(&self, query: &str) -> Result<Vec<Hit>, Error> {
+        #[derive(Deserialize)]
+        struct Body {
+            #[serde(default)]
+            result: Vec<Row>,
+        }
+        #[derive(Deserialize)]
+        struct Row {
+            #[serde(default)]
+            symbol: String,
+            #[serde(default)]
+            description: String,
+            #[serde(default, rename = "type")]
+            kind: String,
+        }
+        let body: Body = self.get(&format!("/search?q={}", encode(query))).await?;
+        let mut hits: Vec<Hit> = body
+            .result
+            .into_iter()
+            .map(|row| {
+                let symbol = row.symbol.to_uppercase();
+                Hit {
+                    name: if row.description.is_empty() { symbol.clone() } else { row.description },
+                    exchange: exchange_label(&symbol).to_owned(),
+                    kind: if row.kind.is_empty() { "Stock".into() } else { row.kind },
+                    symbol,
+                }
             })
-        })
+            .collect();
+        exact_first(&mut hits, query, |hit| &hit.symbol);
+        hits.truncate(15);
+        Ok(hits)
     }
 
-    async fn tick(&self, symbol: &str) -> Option<Tick> {
-        let key = self.key()?;
-        let response = self
-            .http
-            .get(format!("{}/quote", self.base))
-            .query(&[("symbol", symbol)])
-            .header("X-Finnhub-Token", key)
-            .send()
-            .await
-            .and_then(reqwest::Response::error_for_status);
-        match response {
-            Ok(response) => response.json().await.ok(),
-            Err(error) => {
-                tracing::warn!(error = %error.without_url(), symbol, "Finnhub quote failed");
-                None
-            }
+    /// The TradingView exchange of every US listing, ETFs included. A 7 MB file that Finnhub
+    /// rebuilds daily, kept as a compact map.
+    pub async fn us_listings(&self) -> Result<HashMap<String, &'static str>, Error> {
+        #[derive(Deserialize)]
+        struct Row {
+            symbol: Option<String>,
+            mic: Option<String>,
         }
-    }
-
-    /// Replaces delayed US prices with newer ones. Quotes it can't improve stay as they are.
-    pub async fn refresh(&self, quotes: &mut [Quote]) {
-        let updates = quotes.iter().map(|quote| async {
-            let us_stock = quote.currency == "USD"
-                && matches!(quote.kind.as_str(), "EQUITY" | "ETF")
-                && !quote.symbol.contains('.');
-            if us_stock {
-                // Yahoo writes share classes as BRK-B, Finnhub as BRK.B.
-                self.tick(&quote.symbol.replace('-', ".")).await
-            } else {
-                None
-            }
-        });
-        let ticks = join_all(updates).await;
-        for (quote, tick) in quotes.iter_mut().zip(ticks) {
-            if let Some(tick) = tick.filter(|t| t.c > 0.0 && t.t >= quote.time) {
-                quote.price = tick.c;
-                quote.change = tick.d.unwrap_or(quote.change);
-                quote.change_pct = tick.dp.unwrap_or(quote.change_pct);
-                quote.day_high = tick.h.filter(|h| *h > 0.0).or(quote.day_high);
-                quote.day_low = tick.l.filter(|l| *l > 0.0).or(quote.day_low);
-                quote.time = tick.t;
-                quote.delay_minutes = 0;
-                quote.source = "Finnhub";
-            }
-        }
+        let rows: Vec<Row> = self.get("/stock/symbol?exchange=US").await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|row| Some((row.symbol?.to_uppercase(), exchange_for_mic(&row.mic?)?)))
+            .collect())
     }
 }
 
@@ -122,12 +234,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn keys_take_turns_and_stop_when_spent() {
-        let pool = Finnhub::new("http://unused", &["a".into(), "b".into()]);
-        assert_ne!(pool.key(), pool.key());
-        for _ in 0..(PER_MINUTE * 2 - 2) {
-            assert!(pool.key().is_some());
-        }
-        assert_eq!(pool.key(), None);
+    fn names_the_exchange_of_a_search_result() {
+        assert_eq!(exchange_label("SAP.DE"), "DE");
+        assert_eq!(exchange_label("AAPL"), "US");
+        assert_eq!(exchange_label("BRK.B"), "US");
+    }
+
+    #[test]
+    fn articles_need_everything_a_row_shows() {
+        let article = |url: &str| Article {
+            id: 1,
+            headline: "Up".into(),
+            summary: "It went up".into(),
+            source: String::new(),
+            url: url.into(),
+            datetime: 1,
+        };
+        assert!(article("https://a.example").complete());
+        assert!(!article("javascript:alert(1)").complete());
     }
 }

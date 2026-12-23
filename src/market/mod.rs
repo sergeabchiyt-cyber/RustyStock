@@ -1,539 +1,644 @@
-//! Market data: the types the rest of the app uses, and a cached service over the providers.
+//! Everything the pages know about companies and prices. This decides who is asked and how long
+//! an answer is kept.
 
-mod finnhub;
-mod sec;
-pub mod universe;
+pub mod adanos;
+pub mod alphai;
+pub mod edgar;
+pub mod finnhub;
 mod yahoo;
 
-use crate::{cache::Cache, config::Config};
-use chrono::{Datelike, TimeZone};
-use serde::Serialize;
+pub use finnhub::{Article, Hit};
+
+use crate::{
+    cache::Cache,
+    config::{Config, DataMode},
+    markets::{has_company_data, has_finnhub_quotes},
+    messages::Lang,
+    metrics::{Metric, Ratios, dollar_cap, ratios},
+    symbols::{to_yahoo, yahoo_history},
+    tickers,
+};
+use chrono::NaiveDate;
+use futures_util::future::join_all;
+use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
-#[derive(Debug, Clone, thiserror::Error)]
-pub enum MarketError {
-    #[error("the market data provider didn't answer: {0}")]
-    Upstream(String),
-    #[error("no such symbol")]
-    NotFound,
+const MINUTE: Duration = Duration::from_secs(60);
+const HOUR: Duration = Duration::from_secs(3600);
+const DAY: Duration = Duration::from_secs(86_400);
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("HTTP {0}")]
+    Status(u16),
+    #[error("nothing usable in the answer")]
+    Empty,
+    // The address is left out: it can hold a search somebody typed.
+    #[error("{}", .0.to_string())]
+    Http(reqwest::Error),
 }
 
-impl From<reqwest::Error> for MarketError {
+impl From<reqwest::Error> for Error {
     fn from(error: reqwest::Error) -> Self {
-        // Finnhub takes its key in a header, but strip URLs anyway: Yahoo's carry a crumb.
-        Self::Upstream(error.without_url().to_string())
+        Self::Http(error.without_url())
     }
 }
 
-type Result<T> = std::result::Result<T, MarketError>;
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-pub struct Candle {
-    pub t: i64,
-    pub o: f64,
-    pub h: f64,
-    pub l: f64,
-    pub c: f64,
-    pub v: f64,
+fn http_client(timeout: Duration) -> reqwest::Client {
+    reqwest::Client::builder()
+        .cookie_store(true)
+        .timeout(timeout)
+        .build()
+        .expect("the TLS setup is fixed at compile time")
 }
 
-impl Candle {
-    pub fn typical(&self) -> f64 {
-        (self.h + self.l + self.c) / 3.0
-    }
+fn encode(text: &str) -> String {
+    use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
+    const KEEP: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'.').remove(b'_');
+    utf8_percent_encode(text, KEEP).to_string()
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+/// Finnhub's shape and names, which `/api/quotes` passes on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Quote {
-    pub symbol: String,
-    pub name: String,
+    #[serde(rename = "c")]
+    pub price: f64,
+    #[serde(rename = "d")]
+    pub change: Option<f64>,
+    #[serde(rename = "dp")]
+    pub percent: Option<f64>,
+    #[serde(rename = "h")]
+    pub high: Option<f64>,
+    #[serde(rename = "l")]
+    pub low: Option<f64>,
+    #[serde(rename = "o")]
+    pub open: Option<f64>,
+    #[serde(rename = "pc")]
+    pub previous_close: Option<f64>,
+    /// When it last traded, in Unix seconds.
+    #[serde(rename = "t")]
+    pub time: Option<i64>,
+}
+
+/// A Tadawul or Warsaw quote, about 15 minutes old.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Daily {
     pub price: f64,
     pub change: f64,
-    pub change_pct: f64,
+    pub percent: f64,
     pub currency: String,
-    pub exchange: String,
-    pub timezone: String,
-    pub kind: String,
-    pub market_cap: Option<f64>,
-    pub volume: Option<f64>,
-    pub day_low: Option<f64>,
-    pub day_high: Option<f64>,
-    pub year_low: Option<f64>,
-    pub year_high: Option<f64>,
-    /// When the price was last traded, in Unix seconds.
-    pub time: i64,
-    pub open: bool,
-    pub delay_minutes: u32,
-    pub decimals: u8,
-    pub source: &'static str,
-}
-
-/// A short intraday line plus today's session times.
-#[derive(Debug, Clone, Serialize)]
-pub struct Spark {
-    pub symbol: String,
-    pub closes: Vec<f64>,
-    pub previous_close: Option<f64>,
-    pub price: f64,
-    pub timezone: String,
-    pub session: Option<(i64, i64)>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Series {
-    pub symbol: String,
-    pub timezone: String,
-    pub currency: String,
-    pub decimals: u8,
-    pub candles: Vec<Candle>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct News {
-    pub title: String,
-    pub publisher: String,
-    pub url: String,
-    pub time: i64,
-    pub symbols: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Hit {
-    pub symbol: String,
     pub name: String,
-    pub exchange: String,
-    pub kind: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct Period {
-    pub label: String,
-    pub revenue: f64,
-    pub earnings: f64,
-}
-
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Company {
-    pub sector: Option<String>,
+    pub name: Option<String>,
+    pub exchange: Option<String>,
     pub industry: Option<String>,
-    pub summary: Option<String>,
-    pub website: Option<String>,
-    pub country: Option<String>,
-    pub city: Option<String>,
-    pub employees: Option<f64>,
-    pub trailing_pe: Option<f64>,
-    pub forward_pe: Option<f64>,
-    pub eps: Option<f64>,
-    pub beta: Option<f64>,
-    pub price_to_book: Option<f64>,
-    pub average_volume: Option<f64>,
-    pub shares: Option<f64>,
-    pub dividend_rate: Option<f64>,
-    /// As a fraction: 0.0033 is 0.33%.
-    pub dividend_yield: Option<f64>,
-    pub ex_dividend: Option<i64>,
-    pub payout_ratio: Option<f64>,
-    pub next_earnings: Option<i64>,
-    pub gross_margin: Option<f64>,
-    pub operating_margin: Option<f64>,
-    pub net_margin: Option<f64>,
-    pub return_on_equity: Option<f64>,
-    pub debt_to_equity: Option<f64>,
-    pub free_cash_flow: Option<f64>,
-    pub cash: Option<f64>,
-    pub debt: Option<f64>,
-    pub target_low: Option<f64>,
-    pub target_mean: Option<f64>,
-    pub target_high: Option<f64>,
-    pub analysts: Option<f64>,
-    /// Strong buy, buy, hold, sell, strong sell.
-    pub ratings: Option<[u32; 5]>,
-    pub financial_currency: Option<String>,
-    pub yearly: Vec<Period>,
-    pub quarterly: Vec<Period>,
+    pub logo: Option<String>,
+    /// False for funds and coins, which have none of the figures below.
+    pub is_company: bool,
+    /// In dollars.
+    pub market_cap: Option<f64>,
+    pub ratios: Ratios,
+    pub next_earnings: Option<NaiveDate>,
 }
 
-#[derive(Debug, Clone, Serialize)]
-pub struct Filing {
-    pub form: String,
-    pub description: String,
-    pub date: String,
-    pub url: String,
+/// One row of the watchlist.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Row {
+    pub symbol: String,
+    pub name: Option<String>,
+    pub price: Option<f64>,
+    pub change: Option<f64>,
+    pub percent: Option<f64>,
+    pub currency: String,
+    pub market_cap: Option<f64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Range {
-    Day,
-    Week,
-    Month,
-    HalfYear,
-    YearToDate,
-    Year,
-    FiveYears,
-    Max,
-}
-
-impl Range {
-    pub const ALL: [(Range, &'static str); 8] = [
-        (Range::Day, "1d"),
-        (Range::Week, "5d"),
-        (Range::Month, "1m"),
-        (Range::HalfYear, "6m"),
-        (Range::YearToDate, "ytd"),
-        (Range::Year, "1y"),
-        (Range::FiveYears, "5y"),
-        (Range::Max, "max"),
-    ];
-
-    pub fn parse(id: &str) -> Option<Self> {
-        Self::ALL.iter().find(|(_, name)| *name == id).map(|(range, _)| *range)
-    }
-
-    /// The bar size, and how much history to fetch. More than is shown, so that averages
-    /// are complete from the first visible bar and there is something to scroll back to.
-    fn fetch(self) -> (Interval, &'static str) {
-        match self {
-            Self::Day => (Interval::Minutes(5), "5d"),
-            Self::Week => (Interval::Minutes(15), "1mo"),
-            Self::Month => (Interval::Minutes(60), "3mo"),
-            Self::HalfYear | Self::YearToDate | Self::Year => (Interval::Day, "2y"),
-            Self::FiveYears => (Interval::Week, "10y"),
-            Self::Max => (Interval::Month, "max"),
-        }
-    }
-
-    pub fn intraday(self) -> bool {
-        matches!(self.fetch().0, Interval::Minutes(_))
-    }
-
-    /// How many of the last bars the chart should show at first.
-    pub fn visible(self, series: &Series) -> usize {
-        let Some(last) = series.candles.last() else {
-            return 0;
-        };
-        let tz = zone(&series.timezone);
-        let day = |t: i64| local(tz, t).num_days_from_ce();
-        let days_back = |days: i64| {
-            let from = last.t - days * 86_400;
-            series.candles.iter().filter(|c| c.t > from).count()
-        };
-        let sessions = |count: usize| {
-            let mut seen = Vec::new();
-            series
-                .candles
-                .iter()
-                .rev()
-                .take_while(|c| {
-                    let id = day(c.t);
-                    if seen.last() != Some(&id) {
-                        seen.push(id);
-                    }
-                    seen.len() <= count
-                })
-                .count()
-        };
-        match self {
-            Self::Day => sessions(1),
-            Self::Week => sessions(5),
-            Self::Month => days_back(30),
-            Self::HalfYear => days_back(182),
-            Self::Year => days_back(365),
-            Self::FiveYears => days_back(5 * 365),
-            Self::Max => series.candles.len(),
-            Self::YearToDate => {
-                let year = local(tz, last.t).year();
-                series.candles.iter().filter(|c| local(tz, c.t).year() == year).count()
-            }
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Interval {
-    Minutes(i64),
-    Day,
-    Week,
-    Month,
-}
-
-impl Interval {
-    fn yahoo(self) -> &'static str {
-        match self {
-            Self::Minutes(5) => "5m",
-            Self::Minutes(15) => "15m",
-            Self::Minutes(_) => "60m",
-            Self::Day => "1d",
-            Self::Week => "1wk",
-            Self::Month => "1mo",
-        }
-    }
-}
-
-pub fn zone(name: &str) -> chrono_tz::Tz {
-    name.parse().unwrap_or(chrono_tz::UTC)
-}
-
-pub fn local(tz: chrono_tz::Tz, t: i64) -> chrono::DateTime<chrono_tz::Tz> {
-    tz.timestamp_opt(t, 0).single().unwrap_or_else(|| tz.timestamp_nanos(0))
-}
-
-/// Yahoo adds a separate row for the live price. Fold it into the bar it belongs to.
-fn merge_bars(candles: Vec<Candle>, interval: Interval, tz: chrono_tz::Tz) -> Vec<Candle> {
-    let key = |t: i64| match interval {
-        Interval::Minutes(minutes) => t.div_euclid(minutes * 60),
-        Interval::Day => i64::from(local(tz, t).num_days_from_ce()),
-        // Days since a Monday, in weeks.
-        Interval::Week => i64::from((local(tz, t).num_days_from_ce() - 1).div_euclid(7)),
-        Interval::Month => {
-            let date = local(tz, t);
-            i64::from(date.year()) * 12 + i64::from(date.month())
-        }
-    };
-    let mut merged: Vec<Candle> = Vec::with_capacity(candles.len());
-    for candle in candles {
-        match merged.last_mut() {
-            Some(last) if key(last.t) == key(candle.t) => {
-                last.h = last.h.max(candle.h);
-                last.l = last.l.min(candle.l);
-                last.c = candle.c;
-                last.v = last.v.max(candle.v);
-            }
-            _ => merged.push(candle),
-        }
-    }
-    merged
-}
-
-/// Accepts what exchanges use in tickers and nothing else. Returns the upper-case form.
-pub fn clean_symbol(raw: &str) -> Option<String> {
-    let symbol = raw.trim().to_ascii_uppercase();
-    let fits = (1..=24).contains(&symbol.len())
-        && symbol.chars().all(|c| c.is_ascii_alphanumeric() || ".-^=&".contains(c))
-        && symbol.chars().any(|c| c.is_ascii_alphanumeric());
-    fits.then_some(symbol)
-}
+type Closes = Option<Arc<(Vec<f64>, f64)>>;
+type Listings = Arc<HashMap<String, &'static str>>;
 
 pub struct Market {
-    yahoo: yahoo::Yahoo,
-    finnhub: Option<finnhub::Finnhub>,
-    sec: Option<sec::Sec>,
+    finnhub: Option<Arc<finnhub::Finnhub>>,
+    yahoo: Arc<yahoo::Yahoo>,
+    edgar: Option<Arc<edgar::Edgar>>,
+    adanos: Option<Arc<adanos::Adanos>>,
+    alphai: Option<Arc<alphai::Alphai>>,
     quote_ttl: Duration,
-    quotes: Mutex<HashMap<String, (Instant, Quote)>>,
-    quote_fetch: tokio::sync::Mutex<()>,
-    sparks: Cache<Arc<Vec<Spark>>>,
-    intraday: Cache<Arc<Series>>,
-    daily: Cache<Arc<Series>>,
-    news: Cache<Arc<Vec<News>>>,
-    search: Cache<Arc<Vec<Hit>>>,
-    companies: Cache<Arc<Company>>,
-    filings: Cache<Arc<Vec<Filing>>>,
+    quotes: Cache<Quote>,
+    /// Without Finnhub, prices come from Yahoo many at a time.
+    batch: Mutex<HashMap<String, (Instant, Quote)>>,
+    batch_fetch: tokio::sync::Mutex<()>,
+    daily: Cache<Daily>,
+    closes: Cache<Closes>,
+    profiles: Cache<finnhub::Profile>,
+    metrics: Cache<Metric>,
+    earnings: Cache<Option<String>>,
+    companies: Cache<Company>,
+    listings: Cache<Listings>,
+    exchanges: Cache<Option<&'static str>>,
+    news: Cache<Arc<Vec<Article>>>,
+    searches: Cache<Arc<Vec<Hit>>>,
+    facts: Cache<edgar::Company>,
+    insights: Cache<Option<adanos::Insight>>,
+    stories: Cache<Option<Arc<Vec<alphai::Story>>>>,
 }
-
-const HOUR: Duration = Duration::from_secs(3600);
-const MINUTE: Duration = Duration::from_secs(60);
 
 impl Market {
     pub fn new(config: &Config) -> Self {
+        let up = &config.upstreams;
         Self {
-            yahoo: yahoo::Yahoo::new(&config.upstreams),
             finnhub: (!config.finnhub_keys.is_empty())
-                .then(|| finnhub::Finnhub::new(&config.upstreams.finnhub, &config.finnhub_keys)),
-            sec: config
+                .then(|| Arc::new(finnhub::Finnhub::new(&up.finnhub, &config.finnhub_keys))),
+            yahoo: Arc::new(yahoo::Yahoo::new(up)),
+            edgar: config
                 .sec_contact
                 .as_deref()
-                .map(|contact| sec::Sec::new(&config.upstreams.sec, contact)),
-            quote_ttl: config.quote_ttl,
-            quotes: Mutex::default(),
-            quote_fetch: tokio::sync::Mutex::default(),
-            sparks: Cache::new(2 * MINUTE, HOUR, 64),
-            intraday: Cache::new(MINUTE, HOUR, 200),
-            daily: Cache::new(10 * MINUTE, 24 * HOUR, 200),
-            news: Cache::new(10 * MINUTE, 6 * HOUR, 400),
-            search: Cache::new(24 * HOUR, 72 * HOUR, 2000),
-            companies: Cache::new(HOUR, 72 * HOUR, 500),
-            filings: Cache::new(HOUR, 72 * HOUR, 200),
+                .map(|contact| Arc::new(edgar::Edgar::new(&up.sec, contact))),
+            adanos: config
+                .adanos_key
+                .as_deref()
+                .map(|key| Arc::new(adanos::Adanos::new(&up.adanos, key))),
+            alphai: config
+                .alphai_key
+                .as_deref()
+                .map(|key| Arc::new(alphai::Alphai::new(&up.alphai, key))),
+            quote_ttl: match config.data_mode {
+                DataMode::Realtime => Duration::from_secs(15),
+                DataMode::Cached => HOUR,
+            },
+            quotes: Cache::new("Finnhub", 1000, MINUTE),
+            batch: Mutex::default(),
+            batch_fetch: tokio::sync::Mutex::default(),
+            daily: Cache::new("Yahoo Finance", 500, MINUTE),
+            closes: Cache::new("Yahoo Finance", 500, MINUTE),
+            profiles: Cache::new("Finnhub", 1000, MINUTE),
+            metrics: Cache::new("Finnhub", 1000, MINUTE),
+            earnings: Cache::new("Finnhub", 1000, MINUTE),
+            companies: Cache::new("Yahoo Finance", 1000, MINUTE),
+            listings: Cache::new("Finnhub", 1, MINUTE),
+            exchanges: Cache::new("Yahoo Finance", 1000, MINUTE),
+            news: Cache::new("News", 500, MINUTE),
+            searches: Cache::new("Search", 1000, MINUTE),
+            facts: Cache::new("SEC EDGAR", 1000, 10 * MINUTE),
+            insights: Cache::new("Adanos", 1000, 5 * MINUTE),
+            stories: Cache::new("AlphAI", 500, 10 * MINUTE),
         }
     }
 
-    fn cached_quotes(&self, symbols: &[String], max_age: Duration) -> HashMap<String, Quote> {
-        let quotes = self.quotes.lock().expect("quotes lock");
-        symbols
-            .iter()
-            .filter_map(|symbol| quotes.get(symbol))
-            .filter(|(at, _)| at.elapsed() < max_age)
-            .map(|(_, quote)| (quote.symbol.clone(), quote.clone()))
-            .collect()
+    /// Whether US prices come from Finnhub. Without a key Yahoo stands in.
+    pub fn has_finnhub(&self) -> bool {
+        self.finnhub.is_some()
     }
 
-    /// Quotes for `symbols`, in no particular order. Symbols nobody knows are left out.
-    pub async fn quotes(&self, symbols: &[String]) -> Result<HashMap<String, Quote>> {
-        let fresh = self.cached_quotes(symbols, self.quote_ttl);
-        if fresh.len() == symbols.len() {
-            return Ok(fresh);
-        }
-        // One refresh at a time. Anyone else gets slightly older prices rather than waiting.
-        let _guard = match self.quote_fetch.try_lock() {
-            Ok(guard) => guard,
-            Err(_) => {
-                let stale = self.cached_quotes(symbols, 10 * MINUTE);
-                if stale.len() == symbols.len() {
-                    return Ok(stale);
-                }
-                self.quote_fetch.lock().await
-            }
+    // ---- prices ----
+
+    async fn from_yahoo(&self, symbols: &[String], max_age: Duration) -> HashMap<String, Quote> {
+        let cached = |max_age: Duration| -> HashMap<String, Quote> {
+            let batch = self.batch.lock().expect("quotes lock");
+            let known = symbols.iter().filter_map(|s| Some((s, batch.get(s)?)));
+            known
+                .filter(|(_, (at, _))| at.elapsed() < max_age)
+                .map(|(symbol, (_, quote))| (symbol.clone(), quote.clone()))
+                .collect()
         };
-        let mut found = self.cached_quotes(symbols, self.quote_ttl);
+        if cached(max_age).len() == symbols.len() {
+            return cached(max_age);
+        }
+        let _guard = self.batch_fetch.lock().await;
+        let mut found = cached(max_age);
         let missing: Vec<String> =
             symbols.iter().filter(|symbol| !found.contains_key(*symbol)).cloned().collect();
         if missing.is_empty() {
-            return Ok(found);
+            return found;
         }
         match self.yahoo.quotes(&missing).await {
-            Ok(mut quotes) => {
-                // Finnhub's free tier is per symbol, so save it for short lists.
-                if let Some(finnhub) = self.finnhub.as_ref().filter(|_| quotes.len() <= 20) {
-                    finnhub.refresh(&mut quotes).await;
+            Ok(quotes) => {
+                let mut batch = self.batch.lock().expect("quotes lock");
+                if batch.len() > 5000 {
+                    batch.retain(|_, (at, _)| at.elapsed() < HOUR);
                 }
-                let mut cache = self.quotes.lock().expect("quotes lock");
-                if cache.len() > 5000 {
-                    cache.retain(|_, (at, _)| at.elapsed() < 10 * MINUTE);
+                for (symbol, quote) in quotes {
+                    batch.insert(symbol.clone(), (Instant::now(), quote.clone()));
+                    found.insert(symbol, quote);
                 }
-                for quote in quotes {
-                    cache.insert(quote.symbol.clone(), (Instant::now(), quote.clone()));
-                    found.insert(quote.symbol.clone(), quote);
-                }
-                Ok(found)
+                found
             }
             Err(error) => {
-                let stale = self.cached_quotes(symbols, 24 * HOUR);
-                if stale.is_empty() {
-                    return Err(error);
-                }
-                tracing::warn!(%error, "serving older quotes");
-                Ok(stale)
+                tracing::warn!(%error, "Yahoo Finance didn't answer");
+                cached(DAY)
             }
         }
     }
 
-    pub async fn quote(&self, symbol: &str) -> Result<Quote> {
-        self.quotes(&[symbol.to_owned()]).await?.remove(symbol).ok_or(MarketError::NotFound)
-    }
-
-    /// Today's line for up to 20 symbols.
-    pub async fn day_sparks(&self, symbols: &str) -> Result<Arc<Vec<Spark>>> {
-        let fetch = async { self.yahoo.sparks(symbols, "1d", "15m").await.map(Arc::new) };
-        self.sparks.get(symbols, fetch).await
-    }
-
-    /// The last five sessions for up to 20 symbols, one close a day.
-    pub async fn week_sparks(&self, symbols: &str) -> Result<Arc<Vec<Spark>>> {
-        let fetch = async { self.yahoo.sparks(symbols, "5d", "1d").await.map(Arc::new) };
-        self.sparks.get(&format!("5d {symbols}"), fetch).await
-    }
-
-    pub async fn series(&self, symbol: &str, range: Range) -> Result<Arc<Series>> {
-        let (interval, span) = range.fetch();
-        let cache = if range.intraday() { &self.intraday } else { &self.daily };
-        let key = format!("{symbol} {} {span}", interval.yahoo());
-        let fetch = async { self.yahoo.series(symbol, interval, span).await.map(Arc::new) };
-        cache.get(&key, fetch).await
-    }
-
-    pub async fn news(&self, query: &str, count: usize) -> Result<Arc<Vec<News>>> {
-        let fetch = async { self.yahoo.news(query, count).await.map(Arc::new) };
-        self.news.get(&format!("{count} {query}"), fetch).await
-    }
-
-    pub async fn search(&self, query: &str) -> Result<Arc<Vec<Hit>>> {
-        let query = query.trim().to_lowercase();
-        let fetch = async { self.yahoo.search(&query).await.map(Arc::new) };
-        self.search.get(&query, fetch).await
-    }
-
-    pub async fn company(&self, symbol: &str) -> Result<Arc<Company>> {
-        let fetch = async { self.yahoo.company(symbol).await.map(Arc::new) };
-        self.companies.get(symbol, fetch).await
-    }
-
-    /// Recent SEC filings. Empty for companies that don't file, or with no contact address set.
-    pub async fn filings(&self, symbol: &str) -> Result<Arc<Vec<Filing>>> {
-        let (Some(sec), Some(listed)) = (&self.sec, universe::us_company(symbol)) else {
-            return Ok(Arc::default());
+    /// Prices to show, shared by everyone looking at the same symbols. Only US listings and
+    /// Binance pairs have one.
+    pub async fn quotes(&self, symbols: &[String]) -> HashMap<String, Quote> {
+        let wanted: Vec<String> =
+            symbols.iter().filter(|symbol| has_finnhub_quotes(symbol)).cloned().collect();
+        let Some(finnhub) = &self.finnhub else {
+            return self.from_yahoo(&wanted, self.quote_ttl).await;
         };
-        let fetch = async { sec.filings(listed.cik).await.map(Arc::new) };
-        self.filings.get(symbol, fetch).await
+        let found = join_all(wanted.iter().map(|symbol| {
+            let (finnhub, name) = (finnhub.clone(), symbol.clone());
+            let fetch = async move { finnhub.quote(&name).await };
+            self.quotes.get(symbol, self.quote_ttl, fetch)
+        }))
+        .await;
+        priced(wanted, found)
     }
+
+    pub async fn quote(&self, symbol: &str) -> Option<Quote> {
+        self.quotes(&[symbol.to_owned()]).await.remove(symbol)
+    }
+
+    /// Prices asked for right now, for the alert checker.
+    pub async fn current_quotes(&self, symbols: &[String]) -> HashMap<String, Quote> {
+        let Some(finnhub) = &self.finnhub else {
+            return self.from_yahoo(symbols, Duration::from_secs(5)).await;
+        };
+        let found = join_all(symbols.iter().map(|symbol| async move {
+            let answer = finnhub.quote(symbol).await;
+            answer.inspect_err(|error| tracing::warn!(%error, %symbol, "no quote")).ok()
+        }))
+        .await;
+        priced(symbols.to_vec(), found)
+    }
+
+    /// Tadawul and Warsaw quotes, keyed by the symbol passed in.
+    pub async fn daily(&self, symbols: &[String]) -> HashMap<String, Daily> {
+        let ttl = self.quote_ttl.max(5 * MINUTE);
+        let found = join_all(symbols.iter().map(|symbol| async move {
+            let name = to_yahoo(symbol)?;
+            let (yahoo, key) = (self.yahoo.clone(), name.clone());
+            let fetch = async move { yahoo.daily(&name).await };
+            Some((symbol.clone(), self.daily.get(&key, ttl, fetch).await?))
+        }))
+        .await;
+        found.into_iter().flatten().collect()
+    }
+
+    /// A year of closes and the latest price. `Err` when Yahoo didn't answer, worth another try;
+    /// `Ok(None)` when it has no history for the symbol.
+    pub async fn closes(&self, symbol: &str) -> Result<Closes, ()> {
+        let Some(name) = yahoo_history(symbol) else {
+            return Ok(None);
+        };
+        let (yahoo, key) = (self.yahoo.clone(), name.clone());
+        let fetch = async move { yahoo.closes(&name).await.map(|found| found.map(Arc::new)) };
+        self.closes.get(&key, HOUR, fetch).await.ok_or(())
+    }
+
+    // ---- companies ----
+
+    pub async fn profile(&self, symbol: &str) -> Option<finnhub::Profile> {
+        let finnhub = self.finnhub.clone().filter(|_| has_company_data(symbol))?;
+        let name = symbol.to_owned();
+        self.profiles.get(symbol, DAY, async move { finnhub.profile(&name).await }).await
+    }
+
+    /// What the header of a stock page says. `price` is the one on screen.
+    pub async fn company(&self, symbol: &str, price: Option<f64>) -> Company {
+        if !has_company_data(symbol) {
+            return Company::default();
+        }
+        let name = symbol.to_owned();
+        let Some(finnhub) = self.finnhub.clone() else {
+            let yahoo = self.yahoo.clone();
+            let fetch = async move { yahoo.company(&name).await };
+            let known = self.companies.get(symbol, HOUR, fetch).await;
+            return known.unwrap_or(Company { is_company: true, ..Company::default() });
+        };
+        let (for_metric, for_earnings) = (finnhub.clone(), finnhub);
+        let (metric_of, earnings_of) = (name.clone(), name);
+        let (profile, metric, earnings) = tokio::join!(
+            self.profile(symbol),
+            self.metrics.get(symbol, HOUR, async move { for_metric.metric(&metric_of).await }),
+            self.earnings.get(symbol, DAY, async move {
+                for_earnings.next_earnings(&earnings_of).await
+            }),
+        );
+        let known = profile.is_some();
+        let profile = profile.unwrap_or_default();
+        let filled = |text: Option<String>| text.filter(|text| !text.is_empty());
+        let (country, currency) = (profile.country.as_deref(), profile.currency.as_deref());
+        Company {
+            market_cap: dollar_cap(
+                country,
+                profile.market_capitalization,
+                profile.share_outstanding,
+                price,
+            )
+            .map(|millions| millions * 1e6),
+            ratios: ratios(&metric.unwrap_or_default(), price, country, currency),
+            // Finnhub gives funds an empty profile.
+            is_company: !known || profile.name.as_ref().is_some_and(|name| !name.is_empty()),
+            name: filled(profile.name),
+            exchange: filled(profile.exchange),
+            industry: filled(profile.finnhub_industry),
+            logo: None,
+            next_earnings: earnings.flatten().and_then(|day| day.parse().ok()),
+        }
+    }
+
+    /// Downloads the exchange of every US listing, so the first stock page doesn't wait for it.
+    pub async fn us_listings(&self) -> Option<Listings> {
+        let finnhub = self.finnhub.clone()?;
+        let fetch = async move { finnhub.us_listings().await.map(Arc::new) };
+        self.listings.get("us", DAY, fetch).await
+    }
+
+    /// The TradingView exchange of a US listing: NASDAQ for AAPL, AMEX for SPY.
+    pub async fn exchange(&self, symbol: &str) -> Option<String> {
+        if !has_company_data(symbol) {
+            return None;
+        }
+        if let Some(ticker) = tickers::find(symbol).filter(|ticker| !ticker.exchange.is_empty()) {
+            let name = ticker.exchange.to_uppercase();
+            if ["NASDAQ", "NYSE"].contains(&name.as_str()) {
+                return Some(name);
+            }
+        }
+        if self.finnhub.is_some() {
+            return self.us_listings().await?.get(symbol).map(|name| (*name).to_owned());
+        }
+        let (yahoo, name) = (self.yahoo.clone(), symbol.to_owned());
+        let fetch = async move { yahoo.exchange(&name).await };
+        self.exchanges.get(symbol, DAY, fetch).await?.map(str::to_owned)
+    }
+
+    pub async fn rows(&self, symbols: &[(String, String)]) -> Vec<Row> {
+        let all: Vec<String> = symbols.iter().map(|(symbol, _)| symbol.clone()).collect();
+        let from_yahoo: Vec<String> =
+            all.iter().filter(|symbol| to_yahoo(symbol).is_some()).cloned().collect();
+        let (quotes, daily) = tokio::join!(self.quotes(&all), self.daily(&from_yahoo));
+        join_all(symbols.iter().map(|(symbol, saved)| {
+            let (quotes, daily) = (&quotes, &daily);
+            async move {
+                let saved_name = Some(saved.clone()).filter(|name| name != symbol);
+                if let Some(quote) = daily.get(symbol) {
+                    return Row {
+                        symbol: symbol.clone(),
+                        name: Some(quote.name.clone()).filter(|n| !n.is_empty()).or(saved_name),
+                        price: Some(quote.price),
+                        change: Some(quote.change),
+                        percent: Some(quote.percent),
+                        currency: quote.currency.clone(),
+                        market_cap: None,
+                    };
+                }
+                let quote = quotes.get(symbol);
+                let price = quote.map(|quote| quote.price);
+                let (name, market_cap) = if self.finnhub.is_some() {
+                    let profile = self.profile(symbol).await.unwrap_or_default();
+                    let cap = dollar_cap(
+                        profile.country.as_deref(),
+                        profile.market_capitalization,
+                        profile.share_outstanding,
+                        price,
+                    );
+                    (profile.name.filter(|name| !name.is_empty()), cap.map(|cap| cap * 1e6))
+                } else {
+                    let company = self.company(symbol, price).await;
+                    (company.name, company.market_cap)
+                };
+                Row {
+                    symbol: symbol.clone(),
+                    name: name.or(saved_name),
+                    price,
+                    change: quote.and_then(|quote| quote.change),
+                    percent: quote.and_then(|quote| quote.percent),
+                    // What US listings are quoted in, whatever the company reports in.
+                    currency: "USD".into(),
+                    market_cap,
+                }
+            }
+        }))
+        .await
+    }
+
+    // ---- news and search ----
+
+    async fn articles(&self, symbol: Option<&str>) -> Vec<Article> {
+        let key = symbol.unwrap_or("general");
+        let ttl = if self.finnhub.is_some() { 5 * MINUTE } else { 15 * MINUTE };
+        let name = symbol.map(str::to_owned);
+        let found = match self.finnhub.clone() {
+            Some(finnhub) => {
+                let fetch = async move {
+                    let articles = match name {
+                        Some(symbol) => finnhub.company_news(&symbol).await,
+                        None => finnhub.market_news().await,
+                    };
+                    articles.map(|mut articles| {
+                        articles.retain(Article::complete);
+                        articles.truncate(20);
+                        Arc::new(articles)
+                    })
+                };
+                self.news.get(key, ttl, fetch).await
+            }
+            None => {
+                let yahoo = self.yahoo.clone();
+                let query = name.map_or_else(
+                    || "stock market today".to_owned(),
+                    |symbol| yahoo_history(&symbol).unwrap_or(symbol),
+                );
+                let fetch = async move { yahoo.news(&query, 10).await.map(Arc::new) };
+                self.news.get(key, ttl, fetch).await
+            }
+        };
+        found.map(|articles| articles.to_vec()).unwrap_or_default()
+    }
+
+    /// Up to six stories about these companies, taking turns so one of them can't fill the list.
+    /// The market's news when there are none.
+    pub async fn news(&self, lang: Lang, symbols: &[String]) -> Vec<Article> {
+        const MOST: usize = 6;
+        let covered: Vec<&String> = symbols.iter().filter(|s| has_company_data(s)).collect();
+        let found = join_all(covered.iter().map(|symbol| self.articles(Some(symbol)))).await;
+        let mut picked = take_turns(found, MOST);
+        let source = if picked.is_empty() {
+            picked = take_turns(vec![self.articles(None).await], MOST);
+            "NewsSources.marketNews"
+        } else {
+            picked.sort_by_key(|article| std::cmp::Reverse(article.datetime));
+            "NewsSources.companyNews"
+        };
+        for article in &mut picked {
+            if article.source.is_empty() {
+                lang.t(source).clone_into(&mut article.source);
+            }
+        }
+        picked
+    }
+
+    /// The week's stories for the digest.
+    pub async fn market_news(&self, most: usize) -> Vec<Article> {
+        take_turns(vec![self.articles(None).await], most)
+    }
+
+    pub async fn search(&self, query: &str) -> Vec<Hit> {
+        let query = query.trim().to_lowercase();
+        if query.is_empty() {
+            return popular();
+        }
+        let asked = query.clone();
+        let found = match self.finnhub.clone() {
+            Some(finnhub) => {
+                let fetch = async move { finnhub.search(&asked).await.map(Arc::new) };
+                self.searches.get(&query, HOUR / 2, fetch).await
+            }
+            None => {
+                let yahoo = self.yahoo.clone();
+                let fetch = async move { yahoo.search(&asked).await.map(Arc::new) };
+                self.searches.get(&query, HOUR / 2, fetch).await
+            }
+        };
+        found.map(|hits| hits.to_vec()).unwrap_or_default()
+    }
+
+    // ---- extras that need an account elsewhere ----
+
+    /// Facts and report dates from the SEC. None when it didn't answer or no contact is set.
+    pub async fn facts(&self, cik: &str) -> Option<edgar::Company> {
+        let edgar = self.edgar.clone().filter(|_| !cik.is_empty())?;
+        let number = cik.to_owned();
+        self.facts.get(cik, 12 * HOUR, async move { edgar.company(&number).await }).await
+    }
+
+    pub fn has_facts(&self) -> bool {
+        self.edgar.is_some()
+    }
+
+    pub fn has_sentiment(&self) -> bool {
+        self.adanos.is_some()
+    }
+
+    pub async fn sentiment(&self, symbol: &str) -> Option<adanos::Sentiment> {
+        let adanos = self.adanos.as_ref()?;
+        let found = join_all(adanos::Source::ALL.map(|source| {
+            let (adanos, name) = (adanos.clone(), symbol.to_owned());
+            let key = format!("{} {symbol}", source.label());
+            let fetch = async move { adanos.source(source, &name).await };
+            async move { self.insights.get(&key, 5 * MINUTE, fetch).await }
+        }))
+        .await;
+        adanos::combine(found.into_iter().flatten().flatten().collect())
+    }
+
+    pub fn has_stories(&self, symbol: &str) -> bool {
+        self.alphai.is_some() && alphai::covers(symbol)
+    }
+
+    pub async fn stories(&self, symbol: &str) -> Option<Arc<Vec<alphai::Story>>> {
+        let alphai = self.alphai.clone().filter(|_| alphai::covers(symbol))?;
+        let name = symbol.to_owned();
+        let fetch = async move { alphai.news(&name).await.map(|found| found.map(Arc::new)) };
+        self.stories.get(symbol, HOUR, fetch).await.flatten()
+    }
+}
+
+/// Finnhub answers a price of zero for a symbol it doesn't know.
+fn priced(symbols: Vec<String>, quotes: Vec<Option<Quote>>) -> HashMap<String, Quote> {
+    let pairs = symbols.into_iter().zip(quotes);
+    pairs.filter_map(|(s, quote)| Some((s, quote.filter(|q| q.price > 0.0)?))).collect()
+}
+
+fn take_turns(lists: Vec<Vec<Article>>, most: usize) -> Vec<Article> {
+    let mut seen = HashSet::new();
+    let mut lists: Vec<_> = lists.into_iter().map(Vec::into_iter).collect();
+    let mut picked = Vec::new();
+    loop {
+        let before = picked.len();
+        for list in &mut lists {
+            // The same story can be filed under two companies.
+            if let Some(article) = list.by_ref().find(|article| seen.insert(article.url.clone())) {
+                picked.push(article);
+                if picked.len() == most {
+                    return picked;
+                }
+            }
+        }
+        if picked.len() == before {
+            return picked;
+        }
+    }
+}
+
+/// What the search shows before anything is typed. A fixed list, so opening it costs nothing.
+pub fn popular() -> Vec<Hit> {
+    [
+        ("AAPL", "Apple Inc", "NASDAQ"),
+        ("MSFT", "Microsoft Corp", "NASDAQ"),
+        ("NVDA", "NVIDIA Corp", "NASDAQ"),
+        ("GOOGL", "Alphabet Inc", "NASDAQ"),
+        ("AMZN", "Amazon.com Inc", "NASDAQ"),
+        ("META", "Meta Platforms Inc", "NASDAQ"),
+        ("TSLA", "Tesla Inc", "NASDAQ"),
+        ("NFLX", "Netflix Inc", "NASDAQ"),
+        ("AMD", "Advanced Micro Devices Inc", "NASDAQ"),
+        ("JPM", "JPMorgan Chase & Co", "NYSE"),
+    ]
+    .map(|(symbol, name, exchange)| Hit {
+        symbol: symbol.into(),
+        name: name.into(),
+        exchange: exchange.into(),
+        kind: "Common Stock".into(),
+    })
+    .to_vec()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn bar(t: i64, c: f64) -> Candle {
-        Candle { t, o: c, h: c, l: c, c, v: 1.0 }
-    }
-
-    fn series(candles: Vec<Candle>, timezone: &str) -> Series {
-        Series {
-            symbol: "X".into(),
-            timezone: timezone.into(),
-            currency: "USD".into(),
-            decimals: 2,
-            candles,
+    fn article(url: &str) -> Article {
+        Article {
+            id: 0,
+            headline: url.into(),
+            summary: String::new(),
+            source: String::new(),
+            url: url.into(),
+            datetime: 0,
         }
     }
 
     #[test]
-    fn symbols_are_cleaned() {
-        assert_eq!(clean_symbol(" brk-b "), Some("BRK-B".into()));
-        assert_eq!(clean_symbol("m&m.ns"), Some("M&M.NS".into()));
-        assert_eq!(clean_symbol("^gspc"), Some("^GSPC".into()));
-        for bad in ["", "../etc", "A B", "a/b", "<x>", "^", "AAPL?x=1", "é"] {
-            assert_eq!(clean_symbol(bad), None, "{bad}");
-        }
+    fn companies_take_turns_in_the_news() {
+        let lists = vec![
+            ["a1", "a2", "a3"].map(article).to_vec(),
+            ["a1", "b1"].map(article).to_vec(),
+            Vec::new(),
+        ];
+        let urls = |most| -> Vec<String> {
+            take_turns(lists.clone(), most).into_iter().map(|a| a.url).collect()
+        };
+        assert_eq!(urls(6), ["a1", "b1", "a2", "a3"]);
+        assert_eq!(urls(2), ["a1", "b1"]);
     }
 
     #[test]
-    fn the_live_row_joins_its_day() {
-        // 09:30 and 16:00 in New York on the same day, then 09:30 the next day.
-        let bars =
-            vec![bar(1_797_949_800, 10.0), bar(1_797_973_200, 12.0), bar(1_798_036_200, 9.0)];
-        let merged = merge_bars(bars, Interval::Day, chrono_tz::America::New_York);
-        assert_eq!(merged.len(), 2);
-        assert_eq!((merged[0].o, merged[0].h, merged[0].c), (10.0, 12.0, 12.0));
-    }
-
-    #[test]
-    fn weekly_bars_survive_a_clock_change() {
-        // Mondays at midnight in New York around the end of daylight saving in 2026.
-        let tz = chrono_tz::America::New_York;
-        let mondays: Vec<Candle> = [(10, 19), (10, 26), (11, 2), (11, 9)]
-            .iter()
-            .map(|&(month, day)| {
-                let t = tz.with_ymd_and_hms(2026, month, day, 0, 0, 0).unwrap();
-                bar(t.timestamp(), 1.0)
-            })
-            .collect();
-        assert_eq!(merge_bars(mondays, Interval::Week, tz).len(), 4);
-    }
-
-    #[test]
-    fn a_day_view_shows_only_the_last_session() {
-        let tz = chrono_tz::America::New_York;
-        let mut candles = Vec::new();
-        for day in [21, 22] {
-            for hour in 10..16 {
-                let t = tz.with_ymd_and_hms(2026, 12, day, hour, 0, 0).unwrap();
-                candles.push(bar(t.timestamp(), 1.0));
-            }
-        }
-        let series = series(candles, "America/New_York");
-        assert_eq!(Range::Day.visible(&series), 6);
-        assert_eq!(Range::Week.visible(&series), 12);
-        assert_eq!(Range::YearToDate.visible(&series), 12);
+    fn a_price_of_zero_is_no_price() {
+        let quote = |price| Quote {
+            price,
+            change: None,
+            percent: None,
+            high: None,
+            low: None,
+            open: None,
+            previous_close: None,
+            time: None,
+        };
+        let found = priced(
+            vec!["A".into(), "B".into(), "C".into()],
+            vec![Some(quote(1.0)), Some(quote(0.0)), None],
+        );
+        assert_eq!(found.len(), 1);
     }
 }

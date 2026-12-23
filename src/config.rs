@@ -1,6 +1,7 @@
 //! Runtime configuration. Everything comes from environment variables (or a `.env` file)
 //! and every variable is optional: with none set, RustyStock runs on `localhost:3000`.
 
+use crate::ai;
 use std::{env, net::SocketAddr, path::PathBuf, time::Duration};
 
 #[derive(Debug, Clone)]
@@ -23,11 +24,14 @@ pub enum SmtpTls {
     None,
 }
 
-#[derive(Debug, Clone)]
-pub struct Ai {
-    pub base_url: String,
-    pub api_key: String,
-    pub model: String,
+/// How fresh prices are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DataMode {
+    /// Every 15 seconds, on screen too. Price alerts are on.
+    #[default]
+    Realtime,
+    /// Once an hour, to stretch a free key over many visitors. Price alerts are off.
+    Cached,
 }
 
 #[derive(Debug, Clone)]
@@ -43,6 +47,8 @@ pub struct Upstreams {
     pub yahoo_cookie: String,
     pub finnhub: String,
     pub sec: String,
+    pub adanos: String,
+    pub alphai: String,
     pub google_auth: String,
     pub google_token: String,
     pub google_user: String,
@@ -57,6 +63,8 @@ impl Default for Upstreams {
             yahoo_cookie: "https://fc.yahoo.com".into(),
             finnhub: "https://finnhub.io/api/v1".into(),
             sec: "https://data.sec.gov".into(),
+            adanos: "https://api.adanos.org".into(),
+            alphai: "https://api.alphai.io".into(),
             google_auth: "https://accounts.google.com/o/oauth2/v2/auth".into(),
             google_token: "https://oauth2.googleapis.com/token".into(),
             google_user: "https://openidconnect.googleapis.com/v1/userinfo".into(),
@@ -73,19 +81,22 @@ pub struct Config {
     pub base_url: String,
     pub database: PathBuf,
     pub allow_signups: bool,
-    pub require_login: bool,
     /// Lets other sites show RustyStock in an iframe. Off unless you need it.
     pub allow_embed: bool,
     /// Where visitors can get the source of this copy, which the AGPL asks for.
     pub source_url: Option<String>,
     /// Read the client address from `X-Forwarded-For`. Only enable behind your own proxy.
     pub trust_proxy: bool,
-    pub quote_ttl: Duration,
+    pub data_mode: DataMode,
     pub alert_interval: Duration,
     pub finnhub_keys: Vec<String>,
     pub sec_contact: Option<String>,
+    /// Sentiment from Reddit, X, the news and Polymarket.
+    pub adanos_key: Option<String>,
+    /// News scored for relevance.
+    pub alphai_key: Option<String>,
     pub smtp: Option<Smtp>,
-    pub ai: Option<Ai>,
+    pub ai: Vec<ai::Provider>,
     pub google: Option<OAuthClient>,
     pub github: Option<OAuthClient>,
     pub upstreams: Upstreams,
@@ -98,16 +109,17 @@ impl Default for Config {
             base_url: "http://localhost:3000".into(),
             database: "rustystock.db".into(),
             allow_signups: true,
-            require_login: false,
             allow_embed: false,
             source_url: Some(env!("CARGO_PKG_REPOSITORY").to_owned()).filter(|url| !url.is_empty()),
             trust_proxy: false,
-            quote_ttl: Duration::from_secs(30),
+            data_mode: DataMode::default(),
             alert_interval: Duration::from_secs(300),
             finnhub_keys: vec![],
             sec_contact: None,
+            adanos_key: None,
+            alphai_key: None,
             smtp: None,
-            ai: None,
+            ai: vec![],
             google: None,
             github: None,
             upstreams: Upstreams::default(),
@@ -205,18 +217,8 @@ impl Config {
             }
         };
 
-        let ai = match get("AI_API_KEY") {
-            None => None,
-            Some(api_key) => Some(Ai {
-                api_key,
-                base_url: get("AI_BASE_URL")
-                    .ok_or_else(|| bad("AI_BASE_URL", "needed because AI_API_KEY is set"))?
-                    .trim_end_matches('/')
-                    .to_owned(),
-                model: get("AI_MODEL")
-                    .ok_or_else(|| bad("AI_MODEL", "needed because AI_API_KEY is set"))?,
-            }),
-        };
+        let ai = ai::providers(get)
+            .map_err(|name| bad(name, "missing, or it doesn't match the keys that are set"))?;
 
         let client = |a: &str, b: &str| {
             pair(get, a, b).map(|found| found.map(|(id, secret)| OAuthClient { id, secret }))
@@ -237,11 +239,14 @@ impl Config {
             base_url,
             database: get("DATABASE_PATH").map_or(defaults.database, PathBuf::from),
             allow_signups: flag(get, "ALLOW_SIGNUPS", true)?,
-            require_login: flag(get, "REQUIRE_LOGIN", false)?,
             allow_embed: flag(get, "ALLOW_EMBED", false)?,
             source_url,
             trust_proxy: flag(get, "TRUST_PROXY", false)?,
-            quote_ttl: Duration::from_secs(parse(get, "QUOTE_TTL_SECS", 30u64)?.max(5)),
+            data_mode: match get("DATA_MODE").as_deref() {
+                None | Some("realtime") => DataMode::Realtime,
+                Some("cached") => DataMode::Cached,
+                Some(_) => return Err(bad("DATA_MODE", "expected realtime or cached")),
+            },
             alert_interval: Duration::from_secs(parse(get, "ALERT_INTERVAL_SECS", 300u64)?.max(15)),
             finnhub_keys: get("FINNHUB_API_KEYS")
                 .or_else(|| get("FINNHUB_API_KEY"))
@@ -253,12 +258,23 @@ impl Config {
                 })
                 .unwrap_or_default(),
             sec_contact,
+            adanos_key: get("ADANOS_API_KEY"),
+            alphai_key: get("ALPHAI_API_KEY"),
             smtp,
             ai,
             google: client("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")?,
             github: client("GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET")?,
-            upstreams: Upstreams::default(),
+            upstreams: Upstreams {
+                adanos: get("ADANOS_API_BASE_URL")
+                    .map_or(defaults.upstreams.adanos, |url| url.trim_end_matches('/').to_owned()),
+                ..Upstreams::default()
+            },
         })
+    }
+
+    /// Price alerts need prices that are fresher than an hour.
+    pub fn alerts_enabled(&self) -> bool {
+        self.data_mode == DataMode::Realtime
     }
 
     pub fn secure_cookies(&self) -> bool {
@@ -282,7 +298,7 @@ mod tests {
     fn runs_with_nothing_set() {
         let config = with(&[]).unwrap();
         assert_eq!(config.bind.to_string(), "127.0.0.1:3000");
-        assert!(config.smtp.is_none() && config.ai.is_none() && config.finnhub_keys.is_empty());
+        assert!(config.smtp.is_none() && config.ai.is_empty() && config.finnhub_keys.is_empty());
     }
 
     #[test]
@@ -311,7 +327,14 @@ mod tests {
     }
 
     #[test]
+    fn an_hourly_server_has_no_alerts() {
+        assert!(with(&[]).unwrap().alerts_enabled());
+        assert!(!with(&[("DATA_MODE", "cached")]).unwrap().alerts_enabled());
+        assert!(with(&[("DATA_MODE", "live")]).is_err());
+    }
+
+    #[test]
     fn rejects_typos_in_flags() {
-        assert!(with(&[("REQUIRE_LOGIN", "ture")]).is_err());
+        assert!(with(&[("ALLOW_SIGNUPS", "ture")]).is_err());
     }
 }

@@ -1,15 +1,16 @@
-//! Yahoo Finance's public web endpoints. No key needed, but they are unofficial:
-//! fields come and go, so everything here treats missing data as normal.
+//! Yahoo Finance. It prices the exchanges other free sources can't (Tadawul, Warsaw), has the
+//! daily closes behind moving-average alerts, and stands in for Finnhub when no key is set.
+//!
+//! The daily quotes are ported from OpenStock's `lib/yahoo.ts`; the stand-in is our own.
 
-use super::{
-    Candle, Company, Hit, Interval, MarketError, News, Period, Quote, Result, Series, Spark,
+use super::{Article, Company, Daily, Error, Hit, Quote, encode, http_client};
+use crate::{
+    config::Upstreams,
+    metrics::Ratios,
+    symbols::{exact_first, yahoo_currency, yahoo_history},
 };
-use crate::config::Upstreams;
-use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
-use std::time::Duration;
-
-const PLAIN: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'.').remove(b'_');
+use std::{collections::HashMap, time::Duration};
 
 /// Yahoo turns away clients that don't look like a browser.
 const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko)";
@@ -19,132 +20,6 @@ pub struct Yahoo {
     base: String,
     cookie_url: String,
     crumb: tokio::sync::Mutex<Option<String>>,
-}
-
-fn encode(text: &str) -> String {
-    utf8_percent_encode(text, PLAIN).to_string()
-}
-
-impl Yahoo {
-    pub fn new(upstreams: &Upstreams) -> Self {
-        Self {
-            http: reqwest::Client::builder()
-                .user_agent(USER_AGENT)
-                .cookie_store(true)
-                .timeout(Duration::from_secs(10))
-                .build()
-                .expect("HTTP client"),
-            base: upstreams.yahoo.clone(),
-            cookie_url: upstreams.yahoo_cookie.clone(),
-            crumb: tokio::sync::Mutex::default(),
-        }
-    }
-
-    async fn json(&self, path: &str) -> Result<Value> {
-        let response = self.http.get(format!("{}{path}", self.base)).send().await?;
-        match response.status().as_u16() {
-            404 => Err(MarketError::NotFound),
-            200..=299 => Ok(response.json().await?),
-            status => Err(MarketError::Upstream(format!("HTTP {status}"))),
-        }
-    }
-
-    /// The quote endpoints want a cookie and a matching "crumb" token.
-    async fn crumb(&self, renew: bool) -> Result<String> {
-        let mut crumb = self.crumb.lock().await;
-        if let Some(known) = crumb.as_ref().filter(|_| !renew) {
-            return Ok(known.clone());
-        }
-        // This page answers 404 but sets the cookie.
-        self.http.get(&self.cookie_url).send().await?;
-        let response = self
-            .http
-            .get(format!("{}/v1/test/getcrumb", self.base))
-            .send()
-            .await?
-            .error_for_status()?;
-        let fresh = response.text().await?;
-        if fresh.is_empty() || fresh.len() > 64 || fresh.contains('<') {
-            return Err(MarketError::Upstream("no crumb".into()));
-        }
-        *crumb = Some(fresh.clone());
-        Ok(fresh)
-    }
-
-    async fn json_with_crumb(&self, path: &str) -> Result<Value> {
-        for renew in [false, true] {
-            let crumb = encode(&self.crumb(renew).await?);
-            let url = format!("{}{path}&crumb={crumb}", self.base);
-            let response = self.http.get(url).send().await?;
-            match response.status().as_u16() {
-                401 | 403 if !renew => {}
-                404 => return Err(MarketError::NotFound),
-                200..=299 => return Ok(response.json().await?),
-                status => return Err(MarketError::Upstream(format!("HTTP {status}"))),
-            }
-        }
-        Err(MarketError::Upstream("crumb refused".into()))
-    }
-
-    pub async fn quotes(&self, symbols: &[String]) -> Result<Vec<Quote>> {
-        let mut quotes = Vec::with_capacity(symbols.len());
-        for batch in symbols.chunks(80) {
-            let list = encode(&batch.join(","));
-            match self.json_with_crumb(&format!("/v7/finance/quote?symbols={list}")).await {
-                Ok(body) => quotes.extend(parse_quotes(&body)),
-                Err(error) => {
-                    // The chart endpoint needs no crumb. It has prices, but no market caps.
-                    tracing::warn!(%error, "falling back to chart quotes");
-                    for part in batch.chunks(20) {
-                        let list = encode(&part.join(","));
-                        let path = format!("/v7/finance/spark?symbols={list}&range=5d&interval=1d");
-                        quotes.extend(parse_spark_quotes(&self.json(&path).await?));
-                    }
-                }
-            }
-        }
-        let asked = symbols.iter().map(String::as_str);
-        Ok(answer_to(asked, &quotes, |q| &q.symbol, |q, symbol| Quote { symbol, ..q }))
-    }
-
-    pub async fn sparks(&self, symbols: &str, range: &str, interval: &str) -> Result<Vec<Spark>> {
-        let list = encode(symbols);
-        let path = format!("/v7/finance/spark?symbols={list}&range={range}&interval={interval}");
-        let sparks = parse_sparks(&self.json(&path).await?);
-        Ok(answer_to(symbols.split(','), &sparks, |s| &s.symbol, |s, symbol| Spark { symbol, ..s }))
-    }
-
-    pub async fn series(&self, symbol: &str, interval: Interval, span: &str) -> Result<Series> {
-        let path = format!(
-            "/v8/finance/chart/{}?range={span}&interval={}&includePrePost=false",
-            encode(symbol),
-            interval.yahoo()
-        );
-        parse_series(&self.json(&path).await?, interval)
-    }
-
-    pub async fn news(&self, query: &str, count: usize) -> Result<Vec<News>> {
-        let path =
-            format!("/v1/finance/search?q={}&newsCount={count}&quotesCount=0", encode(query));
-        Ok(parse_news(&self.json(&path).await?))
-    }
-
-    pub async fn search(&self, query: &str) -> Result<Vec<Hit>> {
-        let path = format!("/v1/finance/search?q={}&newsCount=0&quotesCount=12", encode(query));
-        Ok(parse_search(&self.json(&path).await?))
-    }
-
-    pub async fn company(&self, symbol: &str) -> Result<Company> {
-        let modules = "assetProfile,summaryDetail,financialData,defaultKeyStatistics,\
-                       earnings,recommendationTrend,calendarEvents";
-        let path = format!("/v10/finance/quoteSummary/{}?modules={modules}", encode(symbol));
-        let body = self.json_with_crumb(&path).await?;
-        let result = &body["quoteSummary"]["result"][0];
-        if result.is_null() {
-            return Err(MarketError::NotFound);
-        }
-        Ok(parse_company(result))
-    }
 }
 
 fn text(value: &Value) -> Option<String> {
@@ -158,328 +33,275 @@ fn number(value: &Value) -> Option<f64> {
 
 /// Some names arrive padded to a fixed width: "SAP SE                        I".
 fn tidy_name(name: &str) -> String {
-    match name.split_once("   ") {
-        Some((name, _)) => name.trim().to_owned(),
-        None => name.trim().to_owned(),
-    }
+    name.split("   ").next().unwrap_or_default().trim().to_owned()
 }
 
-fn decimals(value: &Value, price: f64) -> u8 {
-    let hint = value.as_u64().unwrap_or(2).clamp(2, 8) as u8;
-    // Coins worth fractions of a cent need more digits than Yahoo suggests.
-    match price.abs() {
-        p if p > 0.0 && p < 0.001 => hint.max(8),
-        p if p > 0.0 && p < 1.0 => hint.max(4),
-        _ => hint.min(4),
-    }
+fn name_in(row: &Value) -> Option<String> {
+    text(&row["longName"]).or_else(|| text(&row["shortName"])).map(|name| tidy_name(&name))
 }
 
-/// Dollar pairs have two names, `CAD=X` and `USDCAD=X`.
-fn other_name(symbol: &str) -> Option<String> {
-    let pair = symbol.strip_suffix("=X")?;
-    match pair.strip_prefix("USD") {
-        Some(currency) if currency.len() == 3 => Some(format!("{currency}=X")),
-        None if pair.len() == 3 => Some(format!("USD{symbol}")),
+/// Yahoo's `BRK-B` and `BTC-USD` as the app writes them: `BRK.B` and `BINANCE:BTCUSDT`.
+fn app_symbol(yahoo: &str, kind: &str) -> Option<String> {
+    let yahoo = yahoo.to_uppercase();
+    match kind {
+        "CRYPTOCURRENCY" => {
+            let coin = yahoo.strip_suffix("-USD")?;
+            coin.chars().all(|c| c.is_ascii_alphabetic()).then(|| format!("BINANCE:{coin}USDT"))
+        }
+        "EQUITY" | "ETF" if yahoo.contains('.') => Some(yahoo),
+        "EQUITY" | "ETF" => Some(yahoo.replacen('-', ".", 1)),
         _ => None,
     }
 }
 
-/// Yahoo may answer under either name of a pair. This puts each row under the name asked for.
-fn answer_to<'a, T: Clone>(
-    asked: impl Iterator<Item = &'a str>,
-    rows: &[T],
-    name: impl Fn(&T) -> &str,
-    rename: impl Fn(T, String) -> T,
-) -> Vec<T> {
-    asked
-        .filter_map(|symbol| {
-            let find = |wanted: &str| rows.iter().find(|row| name(row) == wanted).cloned();
-            find(symbol).or_else(|| Some(rename(find(&other_name(symbol)?)?, symbol.to_owned())))
-        })
-        .collect()
-}
+impl Yahoo {
+    pub fn new(upstreams: &Upstreams) -> Self {
+        Self {
+            http: http_client(Duration::from_secs(8)),
+            base: upstreams.yahoo.clone(),
+            cookie_url: upstreams.yahoo_cookie.clone(),
+            crumb: tokio::sync::Mutex::default(),
+        }
+    }
 
-fn is_open(session: &Value, now: i64) -> bool {
-    match (session["start"].as_i64(), session["end"].as_i64()) {
-        (Some(start), Some(end)) => (start..end).contains(&now),
-        _ => false,
+    async fn get(&self, url: &str) -> Result<reqwest::Response, Error> {
+        Ok(self.http.get(url).header("User-Agent", USER_AGENT).send().await?)
+    }
+
+    async fn json(&self, path: &str) -> Result<Value, Error> {
+        let response = self.get(&format!("{}{path}", self.base)).await?;
+        match response.status().as_u16() {
+            200..=299 => Ok(response.json().await?),
+            status => Err(Error::Status(status)),
+        }
+    }
+
+    /// The quote endpoints want a cookie and a matching "crumb" token.
+    async fn crumb(&self, renew: bool) -> Result<String, Error> {
+        let mut crumb = self.crumb.lock().await;
+        if let Some(known) = crumb.as_ref().filter(|_| !renew) {
+            return Ok(known.clone());
+        }
+        // This page answers 404 but sets the cookie.
+        self.get(&self.cookie_url).await?;
+        let response = self.get(&format!("{}/v1/test/getcrumb", self.base)).await?;
+        let status = response.status().as_u16();
+        let fresh = response.text().await?;
+        if status != 200 || fresh.is_empty() || fresh.len() > 64 || fresh.contains('<') {
+            return Err(Error::Status(status));
+        }
+        *crumb = Some(fresh.clone());
+        Ok(fresh)
+    }
+
+    async fn json_with_crumb(&self, path: &str) -> Result<Value, Error> {
+        for renew in [false, true] {
+            let crumb = encode(&self.crumb(renew).await?);
+            match self.json(&format!("{path}&crumb={crumb}")).await {
+                Err(Error::Status(401 | 403)) if !renew => {}
+                answer => return answer,
+            }
+        }
+        Err(Error::Status(401))
+    }
+
+    /// Today's quote of a Tadawul or Warsaw listing.
+    pub async fn daily(&self, symbol: &str) -> Result<Daily, Error> {
+        let path = format!("/v8/finance/chart/{}?interval=1d&range=5d", encode(symbol));
+        parse_daily(&self.json(&path).await?, yahoo_currency(symbol)).ok_or(Error::Empty)
+    }
+
+    /// A year of daily closes, oldest first, and the latest price. None when Yahoo has no history
+    /// for it, which asking again won't change.
+    pub async fn closes(&self, symbol: &str) -> Result<Option<(Vec<f64>, f64)>, Error> {
+        let path = format!("/v8/finance/chart/{}?interval=1d&range=1y", encode(symbol));
+        match self.json(&path).await {
+            Ok(body) => Ok(parse_closes(&body)),
+            Err(Error::Status(404)) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Quotes for US listings and Binance pairs, under the symbols they were asked by.
+    pub async fn quotes(&self, symbols: &[String]) -> Result<HashMap<String, Quote>, Error> {
+        let names: Vec<(String, &String)> =
+            symbols.iter().filter_map(|s| Some((yahoo_history(s)?, s))).collect();
+        let mut quotes = HashMap::new();
+        for batch in names.chunks(80) {
+            let list: Vec<&str> = batch.iter().map(|(yahoo, _)| yahoo.as_str()).collect();
+            let path = format!("/v7/finance/quote?symbols={}", encode(&list.join(",")));
+            let body = self.json_with_crumb(&path).await?;
+            for row in body["quoteResponse"]["result"].as_array().into_iter().flatten() {
+                let asked = batch.iter().find(|(yahoo, _)| row["symbol"] == yahoo.as_str());
+                if let Some(((_, symbol), quote)) = asked.zip(parse_quote(row)) {
+                    quotes.insert((*symbol).clone(), quote);
+                }
+            }
+        }
+        Ok(quotes)
+    }
+
+    pub async fn company(&self, symbol: &str) -> Result<Company, Error> {
+        let yahoo = yahoo_history(symbol).ok_or(Error::Empty)?;
+        let path = format!(
+            "/v10/finance/quoteSummary/{}?modules=price,assetProfile,summaryDetail,\
+             defaultKeyStatistics,calendarEvents",
+            encode(&yahoo)
+        );
+        let body = self.json_with_crumb(&path).await?;
+        let result = &body["quoteSummary"]["result"][0];
+        if result.is_null() { Err(Error::Empty) } else { Ok(parse_company(result)) }
+    }
+
+    /// The TradingView exchange of a US listing.
+    pub async fn exchange(&self, symbol: &str) -> Result<Option<&'static str>, Error> {
+        let yahoo = yahoo_history(symbol).ok_or(Error::Empty)?;
+        let path = format!("/v7/finance/spark?symbols={}&range=1d&interval=1d", encode(&yahoo));
+        let body = self.json(&path).await?;
+        let meta = &body["spark"]["result"][0]["response"][0]["meta"];
+        Ok(match meta["exchangeName"].as_str().unwrap_or_default() {
+            "NMS" | "NGM" | "NCM" => Some("NASDAQ"),
+            "NYQ" => Some("NYSE"),
+            "PCX" | "ASE" => Some("AMEX"),
+            "BTS" => Some("CBOE"),
+            "PNK" | "OQB" | "OQX" | "OEM" | "OID" => Some("OTC"),
+            _ => None,
+        })
+    }
+
+    pub async fn news(&self, query: &str, count: usize) -> Result<Vec<Article>, Error> {
+        let path =
+            format!("/v1/finance/search?q={}&newsCount={count}&quotesCount=0", encode(query));
+        Ok(parse_news(&self.json(&path).await?))
+    }
+
+    pub async fn search(&self, query: &str) -> Result<Vec<Hit>, Error> {
+        let path = format!("/v1/finance/search?q={}&newsCount=0&quotesCount=15", encode(query));
+        let mut hits = parse_search(&self.json(&path).await?);
+        exact_first(&mut hits, query, |hit| &hit.symbol);
+        Ok(hits)
     }
 }
 
-fn parse_quotes(body: &Value) -> Vec<Quote> {
-    let rows = body["quoteResponse"]["result"].as_array();
-    rows.into_iter()
-        .flatten()
-        .filter_map(|q| {
-            let symbol = text(&q["symbol"])?;
-            let price = number(&q["regularMarketPrice"])?;
-            let name = text(&q["longName"])
-                .or_else(|| text(&q["shortName"]))
-                .map_or_else(|| symbol.clone(), |n| tidy_name(&n));
-            Some(Quote {
-                name,
-                price,
-                change: number(&q["regularMarketChange"]).unwrap_or(0.0),
-                change_pct: number(&q["regularMarketChangePercent"]).unwrap_or(0.0),
-                currency: text(&q["currency"]).unwrap_or_default(),
-                exchange: text(&q["fullExchangeName"]).unwrap_or_default(),
-                timezone: text(&q["exchangeTimezoneName"]).unwrap_or_else(|| "UTC".into()),
-                kind: text(&q["quoteType"]).unwrap_or_default(),
-                market_cap: number(&q["marketCap"]),
-                volume: number(&q["regularMarketVolume"]).filter(|v| *v > 0.0),
-                day_low: number(&q["regularMarketDayLow"]),
-                day_high: number(&q["regularMarketDayHigh"]),
-                year_low: number(&q["fiftyTwoWeekLow"]),
-                year_high: number(&q["fiftyTwoWeekHigh"]),
-                time: q["regularMarketTime"].as_i64().unwrap_or(0),
-                open: q["marketState"] == "REGULAR",
-                delay_minutes: q["exchangeDataDelayedBy"].as_u64().unwrap_or(0) as u32,
-                decimals: decimals(&q["priceHint"], price),
-                source: "Yahoo Finance",
-                symbol,
-            })
-        })
-        .collect()
-}
-
-fn spark_rows(body: &Value) -> impl Iterator<Item = (&Value, &Value)> {
-    body["spark"]["result"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|row| (&row["response"][0], &row["response"][0]["meta"]))
-        .filter(|(_, meta)| meta.is_object())
-}
-
-/// The last daily close before the session the current price belongs to. The metadata has one
-/// too, but between the close and the next opening it's a day behind.
-fn close_before(row: &Value, meta: &Value) -> Option<f64> {
-    let zone = super::zone(meta["exchangeTimezoneName"].as_str().unwrap_or("UTC"));
-    let today = super::local(zone, meta["regularMarketTime"].as_i64()?).date_naive();
-    let times = row["timestamp"].as_array()?;
-    let closes = row["indicators"]["quote"][0]["close"].as_array()?;
-    times
-        .iter()
-        .zip(closes)
-        .rev()
-        .filter(|(t, _)| t.as_i64().is_some_and(|t| super::local(zone, t).date_naive() < today))
-        .find_map(|(_, close)| number(close))
-}
-
-fn parse_spark_quotes(body: &Value) -> Vec<Quote> {
-    let now = chrono::Utc::now().timestamp();
-    spark_rows(body)
-        .filter_map(|(row, meta)| {
-            let symbol = text(&meta["symbol"])?;
-            let price = number(&meta["regularMarketPrice"])?;
-            let before = close_before(row, meta).filter(|p| *p != 0.0).unwrap_or(price);
-            Some(Quote {
-                name: text(&meta["longName"])
-                    .or_else(|| text(&meta["shortName"]))
-                    .map_or_else(|| symbol.clone(), |n| tidy_name(&n)),
-                price,
-                change: price - before,
-                change_pct: (price / before - 1.0) * 100.0,
-                currency: text(&meta["currency"]).unwrap_or_default(),
-                exchange: text(&meta["fullExchangeName"]).unwrap_or_default(),
-                timezone: text(&meta["exchangeTimezoneName"]).unwrap_or_else(|| "UTC".into()),
-                kind: text(&meta["instrumentType"]).unwrap_or_default(),
-                market_cap: None,
-                volume: number(&meta["regularMarketVolume"]).filter(|v| *v > 0.0),
-                day_low: number(&meta["regularMarketDayLow"]),
-                day_high: number(&meta["regularMarketDayHigh"]),
-                year_low: number(&meta["fiftyTwoWeekLow"]),
-                year_high: number(&meta["fiftyTwoWeekHigh"]),
-                time: meta["regularMarketTime"].as_i64().unwrap_or(0),
-                open: is_open(&meta["currentTradingPeriod"]["regular"], now),
-                delay_minutes: 15,
-                decimals: decimals(&meta["priceHint"], price),
-                source: "Yahoo Finance",
-                symbol,
-            })
-        })
-        .collect()
-}
-
-fn parse_sparks(body: &Value) -> Vec<Spark> {
-    spark_rows(body)
-        .filter_map(|(row, meta)| {
-            let session = &meta["currentTradingPeriod"]["regular"];
-            Some(Spark {
-                symbol: text(&meta["symbol"])?,
-                price: number(&meta["regularMarketPrice"])?,
-                // The close before the first bar, whatever the range.
-                previous_close: number(&meta["chartPreviousClose"])
-                    .or_else(|| number(&meta["previousClose"])),
-                timezone: text(&meta["exchangeTimezoneName"]).unwrap_or_else(|| "UTC".into()),
-                session: session["start"].as_i64().zip(session["end"].as_i64()),
-                closes: row["indicators"]["quote"][0]["close"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(number)
-                    .collect(),
-            })
-        })
-        .collect()
-}
-
-fn parse_series(body: &Value, interval: Interval) -> Result<Series> {
+/// The day's change is Yahoo's own when it sends one, else the last two closes. TASI and the WIG
+/// indices only ever have one daily bar, so they need the former.
+fn parse_daily(body: &Value, currency: &str) -> Option<Daily> {
     let result = &body["chart"]["result"][0];
     let meta = &result["meta"];
-    let symbol = text(&meta["symbol"]).ok_or(MarketError::NotFound)?;
-    let timezone = text(&meta["exchangeTimezoneName"]).unwrap_or_else(|| "UTC".into());
-    let rows = &result["indicators"]["quote"][0];
-    let times = result["timestamp"].as_array().ok_or(MarketError::NotFound)?;
-    let candles: Vec<Candle> = times
+    let closes: Vec<f64> = result["indicators"]["quote"][0]["close"]
+        .as_array()?
         .iter()
-        .enumerate()
-        .filter_map(|(i, t)| {
-            // Until the next session, Yahoo leaves the latest close empty.
-            let c = number(&rows["close"][i]).or_else(|| {
-                let live = i + 1 == times.len() && meta["regularMarketTime"].as_i64() >= t.as_i64();
-                number(&meta["regularMarketPrice"]).filter(|_| live)
-            })?;
-            let or_close = |field: &str| number(&rows[field][i]).unwrap_or(c);
-            let (o, h, l) = (or_close("open"), or_close("high"), or_close("low"));
-            Some(Candle {
-                t: t.as_i64()?,
-                o,
-                h: h.max(o).max(c),
-                l: l.min(o).min(c),
-                c,
-                v: number(&rows["volume"][i]).unwrap_or(0.0),
-            })
-        })
+        .filter_map(number)
         .collect();
-    let price = candles.last().ok_or(MarketError::NotFound)?.c;
-    Ok(Series {
-        candles: super::merge_bars(candles, interval, super::zone(&timezone)),
-        symbol,
-        timezone,
-        currency: text(&meta["currency"]).unwrap_or_default(),
-        decimals: decimals(&meta["priceHint"], price),
+    let last = *closes.last()?;
+    let before = closes.len().checked_sub(2).map(|at| closes[at]);
+    let price = number(&meta["regularMarketPrice"]).unwrap_or(last);
+    let change = number(&meta["fulldayChange"])
+        .unwrap_or_else(|| before.map_or(0.0, |before| price - before));
+    let percent = number(&meta["regularMarketChangePercent"]).unwrap_or_else(|| {
+        before.filter(|before| *before != 0.0).map_or(0.0, |before| change / before * 100.0)
+    });
+    Some(Daily {
+        price,
+        change,
+        percent,
+        currency: text(&meta["currency"]).unwrap_or_else(|| currency.to_owned()),
+        // GPW's short names look like "PKN C.XWAR PLN".
+        name: name_in(meta).unwrap_or_default(),
     })
 }
 
-fn parse_news(body: &Value) -> Vec<News> {
+fn parse_closes(body: &Value) -> Option<(Vec<f64>, f64)> {
+    let result = &body["chart"]["result"][0];
+    let closes: Vec<f64> = result["indicators"]["quote"][0]["close"]
+        .as_array()?
+        .iter()
+        .filter_map(number)
+        .filter(|close| *close > 0.0)
+        .collect();
+    let last = *closes.last()?;
+    let price = number(&result["meta"]["regularMarketPrice"]).filter(|price| *price > 0.0);
+    Some((closes, price.unwrap_or(last)))
+}
+
+fn parse_quote(row: &Value) -> Option<Quote> {
+    Some(Quote {
+        price: number(&row["regularMarketPrice"]).filter(|price| *price > 0.0)?,
+        change: number(&row["regularMarketChange"]),
+        percent: number(&row["regularMarketChangePercent"]),
+        high: number(&row["regularMarketDayHigh"]),
+        low: number(&row["regularMarketDayLow"]),
+        open: number(&row["regularMarketOpen"]),
+        previous_close: number(&row["regularMarketPreviousClose"]),
+        time: row["regularMarketTime"].as_i64(),
+    })
+}
+
+fn parse_company(r: &Value) -> Company {
+    let (price, detail, stats) =
+        (&r["price"], &r["summaryDetail"], &r["defaultKeyStatistics"]);
+    let positive = |v: &Value| number(v).filter(|n| *n > 0.0);
+    let is_company = price["quoteType"] == "EQUITY";
+    let earnings = number(&r["calendarEvents"]["earnings"]["earningsDate"][0]);
+    Company {
+        name: name_in(price),
+        exchange: text(&price["exchangeName"]),
+        industry: text(&r["assetProfile"]["industry"]),
+        logo: None,
+        is_company,
+        market_cap: positive(&price["marketCap"]).filter(|_| is_company),
+        ratios: Ratios {
+            dividend_yield: positive(&detail["dividendYield"]).map(|share| share * 100.0),
+            eps: number(&stats["trailingEps"]),
+            pe: positive(&detail["trailingPE"]),
+        },
+        next_earnings: earnings
+            .and_then(|time| chrono::DateTime::from_timestamp(time as i64, 0))
+            .filter(|time| *time > chrono::Utc::now())
+            .map(|time| time.date_naive()),
+    }
+}
+
+fn parse_news(body: &Value) -> Vec<Article> {
     body["news"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|n| {
-            Some(News {
-                title: text(&n["title"])?,
-                publisher: text(&n["publisher"]).unwrap_or_default(),
-                // Links go straight into the page, so only accept the web.
-                url: text(&n["link"]).filter(|u| u.starts_with("https://"))?,
-                time: n["providerPublishTime"].as_i64()?,
-                symbols: n["relatedTickers"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|s| super::clean_symbol(s.as_str()?))
-                    .take(3)
-                    .collect(),
+        .filter_map(|row| {
+            Some(Article {
+                id: 0,
+                headline: text(&row["title"])?,
+                summary: String::new(),
+                source: text(&row["publisher"]).unwrap_or_default(),
+                url: text(&row["link"]).filter(|url| url.starts_with("https://"))?,
+                datetime: row["providerPublishTime"].as_i64()?,
             })
         })
         .collect()
 }
 
 fn parse_search(body: &Value) -> Vec<Hit> {
-    const KINDS: [&str; 6] = ["EQUITY", "ETF", "INDEX", "CRYPTOCURRENCY", "CURRENCY", "MUTUALFUND"];
     body["quotes"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|q| {
-            let kind = text(&q["quoteType"]).filter(|k| KINDS.contains(&k.as_str()))?;
-            let symbol = super::clean_symbol(q["symbol"].as_str()?)?;
+        .filter_map(|row| {
+            let kind = row["quoteType"].as_str()?;
+            let symbol = app_symbol(row["symbol"].as_str()?, kind)?;
             Some(Hit {
-                name: text(&q["longname"])
-                    .or_else(|| text(&q["shortname"]))
-                    .map_or_else(|| symbol.clone(), |n| tidy_name(&n)),
-                exchange: text(&q["exchDisp"]).unwrap_or_default(),
-                kind,
+                name: text(&row["longname"])
+                    .or_else(|| text(&row["shortname"]))
+                    .map_or_else(|| symbol.clone(), |name| tidy_name(&name)),
+                exchange: text(&row["exchDisp"]).unwrap_or_else(|| "US".into()),
+                kind: match kind {
+                    "CRYPTOCURRENCY" => "Crypto".into(),
+                    "ETF" => "ETF".into(),
+                    _ => "Common Stock".into(),
+                },
                 symbol,
             })
         })
-        .take(10)
         .collect()
-}
-
-fn parse_periods(rows: &Value) -> Vec<Period> {
-    rows.as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|row| {
-            let label = match &row["date"] {
-                Value::Number(year) => year.to_string(),
-                // "4Q2025" reads better as "Q4 2025".
-                Value::String(s) => match s.split_once('Q') {
-                    Some((quarter, year)) => format!("Q{quarter} {year}"),
-                    None => s.clone(),
-                },
-                _ => return None,
-            };
-            Some(Period {
-                label,
-                revenue: number(&row["revenue"])?,
-                earnings: number(&row["earnings"])?,
-            })
-        })
-        .collect()
-}
-
-fn parse_company(r: &Value) -> Company {
-    let (profile, detail) = (&r["assetProfile"], &r["summaryDetail"]);
-    let (money, stats) = (&r["financialData"], &r["defaultKeyStatistics"]);
-    let calendar = &r["calendarEvents"];
-    let positive = |v: &Value| number(v).filter(|n| *n > 0.0);
-    let day = |v: &Value| number(v).map(|n| n as i64);
-    let trend = &r["recommendationTrend"]["trend"][0];
-    let ratings = ["strongBuy", "buy", "hold", "sell", "strongSell"]
-        .map(|k| trend[k].as_u64().unwrap_or(0) as u32);
-    Company {
-        sector: text(&profile["sector"]),
-        industry: text(&profile["industry"]),
-        summary: text(&profile["longBusinessSummary"]),
-        website: text(&profile["website"])
-            .filter(|u| u.starts_with("https://") || u.starts_with("http://")),
-        country: text(&profile["country"]),
-        city: text(&profile["city"]),
-        employees: number(&profile["fullTimeEmployees"]),
-        trailing_pe: number(&detail["trailingPE"]),
-        forward_pe: number(&detail["forwardPE"]).or_else(|| number(&stats["forwardPE"])),
-        eps: number(&stats["trailingEps"]),
-        beta: number(&detail["beta"]).or_else(|| number(&stats["beta"])),
-        price_to_book: number(&stats["priceToBook"]),
-        average_volume: positive(&detail["averageVolume"]),
-        shares: positive(&stats["sharesOutstanding"]),
-        dividend_rate: positive(&detail["dividendRate"]),
-        dividend_yield: positive(&detail["dividendYield"]),
-        ex_dividend: day(&detail["exDividendDate"]),
-        payout_ratio: positive(&detail["payoutRatio"]),
-        next_earnings: day(&calendar["earnings"]["earningsDate"][0]),
-        gross_margin: number(&money["grossMargins"]).filter(|m| *m != 0.0),
-        operating_margin: number(&money["operatingMargins"]),
-        net_margin: number(&money["profitMargins"]),
-        return_on_equity: number(&money["returnOnEquity"]),
-        // Yahoo sends this one as a percentage already.
-        debt_to_equity: number(&money["debtToEquity"]).map(|v| v / 100.0),
-        free_cash_flow: number(&money["freeCashflow"]),
-        cash: number(&money["totalCash"]),
-        debt: number(&money["totalDebt"]),
-        target_low: positive(&money["targetLowPrice"]),
-        target_mean: positive(&money["targetMeanPrice"]),
-        target_high: positive(&money["targetHighPrice"]),
-        analysts: positive(&money["numberOfAnalystOpinions"]),
-        ratings: (ratings.iter().sum::<u32>() > 0).then_some(ratings),
-        financial_currency: text(&money["financialCurrency"])
-            .or_else(|| text(&r["earnings"]["financialCurrency"])),
-        yearly: parse_periods(&r["earnings"]["financialsChart"]["yearly"]),
-        quarterly: parse_periods(&r["earnings"]["financialsChart"]["quarterly"]),
-    }
 }
 
 #[cfg(test)]
@@ -487,104 +309,59 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    #[test]
-    fn quotes_without_a_price_are_dropped() {
-        let quotes = parse_quotes(&json!({"quoteResponse": {"result": [
-            {"symbol": "SAP.DE", "longName": "SAP SE                        I", "regularMarketPrice": 189.38,
-             "regularMarketChangePercent": -1.5, "marketState": "REGULAR", "priceHint": 2},
-            {"symbol": "GONE"}
-        ]}}));
-        assert_eq!(quotes.len(), 1);
-        assert_eq!(quotes[0].name, "SAP SE");
-        assert!(quotes[0].open && quotes[0].market_cap.is_none());
+    fn chart(meta: Value, closes: Value) -> Value {
+        json!({"chart": {"result": [{"meta": meta, "indicators": {"quote": [{"close": closes}]}}]}})
     }
 
     #[test]
-    fn small_prices_keep_their_digits() {
-        assert_eq!(decimals(&json!(2), 341.5), 2);
-        assert_eq!(decimals(&json!(4), 1.0697), 4);
-        assert_eq!(decimals(&json!(2), 0.000_008), 8);
-        assert_eq!(decimals(&Value::Null, 0.5), 4);
+    fn a_daily_quote_uses_yahoos_change_or_the_last_two_closes() {
+        let own = chart(
+            json!({"regularMarketPrice": 11.0, "fulldayChange": 0.5, "currency": "SAR",
+                   "regularMarketChangePercent": 4.8, "shortName": "TASI"}),
+            json!([null, 11.0]),
+        );
+        let quote = parse_daily(&own, "SAR").unwrap();
+        assert_eq!((quote.change, quote.percent, quote.name.as_str()), (0.5, 4.8, "TASI"));
+        let worked_out = chart(json!({}), json!([10.0, null, 11.0]));
+        let quote = parse_daily(&worked_out, "PLN").unwrap();
+        assert_eq!((quote.price, quote.change, quote.percent), (11.0, 1.0, 10.0));
+        assert_eq!(quote.currency, "PLN");
+        assert_eq!(parse_daily(&chart(json!({}), json!([null])), "PLN"), None);
     }
 
     #[test]
-    fn series_skips_empty_rows_and_repairs_highs() {
-        let body = json!({"chart": {"result": [{
-            "meta": {"symbol": "X", "exchangeTimezoneName": "UTC", "currency": "USD"},
-            "timestamp": [86400, 172_800, 259_200],
-            "indicators": {"quote": [{"open": [1.0, null, 3.0], "high": [1.5, null, 2.0],
-                "low": [0.5, null, 2.5], "close": [1.2, null, 3.5], "volume": [10, null, null]}]}
-        }]}});
-        let series = parse_series(&body, Interval::Day).unwrap();
-        assert_eq!(series.candles.len(), 2);
-        assert_eq!((series.candles[1].h, series.candles[1].l), (3.5, 2.5));
+    fn closes_skip_the_gaps() {
+        let body = chart(json!({"regularMarketPrice": 13.0}), json!([10.0, null, 0.0, 12.0]));
+        assert_eq!(parse_closes(&body), Some((vec![10.0, 12.0], 13.0)));
+        assert_eq!(parse_closes(&json!({"chart": {"result": null}})), None);
     }
 
     #[test]
-    fn a_finished_day_without_a_close_uses_the_last_price() {
-        let body = json!({"chart": {"result": [{
-            "meta": {"symbol": "X", "exchangeTimezoneName": "UTC", "currency": "USD",
-                "regularMarketPrice": 2.4, "regularMarketTime": 200_000},
-            "timestamp": [86400, 172_800],
-            "indicators": {"quote": [{"open": [1.0, 2.0], "high": [1.5, 2.5],
-                "low": [0.5, 1.9], "close": [1.2, null], "volume": [10, 20]}]}
-        }]}});
-        let series = parse_series(&body, Interval::Day).unwrap();
-        assert_eq!(series.candles.iter().map(|c| c.c).collect::<Vec<_>>(), [1.2, 2.4]);
-    }
-
-    #[test]
-    fn fallback_quotes_compare_with_the_previous_session() {
-        let body = json!({"spark": {"result": [{"response": [{
-            "meta": {"symbol": "X", "exchangeTimezoneName": "UTC", "chartPreviousClose": 50.0,
-                "previousClose": 60.0, "regularMarketPrice": 110.0, "regularMarketTime": 200_000},
-            "timestamp": [0, 86400, 172_800],
-            "indicators": {"quote": [{"close": [90.0, 100.0, null]}]}
-        }]}]}});
-        let quotes = parse_spark_quotes(&body);
-        assert!((quotes[0].change_pct - 10.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn currency_pairs_answer_to_both_names() {
-        let rows = ["USDCAD=X".to_owned(), "PLN=X".into(), "EURUSD=X".into(), "AAPL".into()];
-        let asked = ["CAD=X", "USDCAD=X", "USDPLN=X", "EURUSD=X", "USD=X", "AAPL", "MSFT"];
-        let found = answer_to(asked.into_iter(), &rows, |r| r, |_, symbol| symbol);
-        assert_eq!(found, ["CAD=X", "USDCAD=X", "USDPLN=X", "EURUSD=X", "AAPL"]);
-    }
-
-    #[test]
-    fn unknown_symbols_are_not_found() {
-        let body = json!({"chart": {"result": null, "error": {"code": "Not Found"}}});
-        assert!(matches!(parse_series(&body, Interval::Day), Err(MarketError::NotFound)));
+    fn search_results_open_our_pages() {
+        let body = json!({"quotes": [
+            {"symbol": "BRK-B", "quoteType": "EQUITY", "longname": "Berkshire", "exchDisp": "NYSE"},
+            {"symbol": "BTC-USD", "quoteType": "CRYPTOCURRENCY", "shortname": "Bitcoin USD"},
+            {"symbol": "SAP.DE", "quoteType": "EQUITY", "shortname": "SAP SE        I"},
+            {"symbol": "ES=F", "quoteType": "FUTURE", "shortname": "E-Mini"},
+        ]});
+        let found: Vec<_> = parse_search(&body).into_iter().map(|h| (h.symbol, h.name)).collect();
+        assert_eq!(found[0].0, "BRK.B");
+        assert_eq!(found[1].0, "BINANCE:BTCUSDT");
+        assert_eq!(found[2], ("SAP.DE".into(), "SAP SE".into()));
+        assert_eq!(found.len(), 3);
     }
 
     #[test]
     fn news_links_must_be_https() {
-        let news = parse_news(&json!({"news": [
-            {"title": "a", "link": "javascript:alert(1)", "providerPublishTime": 1},
-            {"title": "b", "link": "https://example.com", "providerPublishTime": 1,
-             "relatedTickers": ["AAPL", "bad ticker"]}
-        ]}));
-        assert_eq!(news.len(), 1);
-        assert_eq!(news[0].symbols, ["AAPL"]);
+        let row = |link: &str| json!({"title": "T", "link": link, "providerPublishTime": 5});
+        let body = json!({"news": [row("https://a.example"), row("javascript:alert(1)")]});
+        assert_eq!(parse_news(&body).len(), 1);
     }
 
     #[test]
-    fn company_reads_wrapped_numbers() {
-        let company = parse_company(&json!({
-            "summaryDetail": {"trailingPE": {"raw": 38.0, "fmt": "38.00"}, "dividendYield": {}},
-            "assetProfile": {"website": "javascript:alert(1)"},
-            "financialData": {"debtToEquity": {"raw": 84.286}},
-            "earnings": {"financialsChart": {
-                "yearly": [{"date": 2025, "revenue": {"raw": 10.0}, "earnings": {"raw": 2.0}}],
-                "quarterly": [{"date": "4Q2025", "revenue": {"raw": 3.0}, "earnings": {"raw": 1.0}}]
-            }}
-        }));
-        assert_eq!(company.trailing_pe, Some(38.0));
-        assert!(company.dividend_yield.is_none() && company.website.is_none());
-        assert_eq!(company.debt_to_equity, Some(0.84286));
-        assert_eq!(company.yearly[0].label, "2025");
-        assert_eq!(company.quarterly[0].label, "Q4 2025");
+    fn a_fund_has_no_company_figures() {
+        let body = json!({"price": {"quoteType": "ETF", "longName": "SPDR", "marketCap": 1e9}});
+        let company = parse_company(&body);
+        assert!(!company.is_company && company.market_cap.is_none());
     }
 }
