@@ -109,6 +109,42 @@ pub struct Company {
     pub next_earnings: Option<NaiveDate>,
 }
 
+/// One listing's figures, for the desktop app.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Listing {
+    pub symbol: String,
+    pub name: String,
+    pub price: f64,
+    pub change: f64,
+    pub percent: f64,
+    pub currency: String,
+    pub market_cap: Option<f64>,
+    pub open: Option<f64>,
+    pub high: Option<f64>,
+    pub low: Option<f64>,
+    pub previous: Option<f64>,
+    pub volume: Option<f64>,
+    pub year_high: Option<f64>,
+    pub year_low: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bar {
+    pub time: i64,
+    pub open: f64,
+    pub high: f64,
+    pub low: f64,
+    pub close: f64,
+    pub volume: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Bars {
+    pub bars: Vec<Bar>,
+    /// Seconds between the exchange's clock and UTC.
+    pub offset: i64,
+}
+
 /// One row of the watchlist.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row {
@@ -193,6 +229,23 @@ impl Market {
     }
 
     /// Whether US prices come from Finnhub. Without a key Yahoo stands in.
+    pub async fn board(&self, symbols: &[String]) -> Result<Vec<Listing>, Error> {
+        self.yahoo.board(symbols).await
+    }
+
+    pub async fn bars(&self, symbol: &str, range: &str, interval: &str) -> Result<Bars, Error> {
+        self.yahoo.bars(symbol, range, interval).await
+    }
+
+    pub async fn courses(&self, symbols: &[String]) -> Result<HashMap<String, Vec<f64>>, Error> {
+        self.yahoo.courses(symbols).await
+    }
+
+    /// News for words of our own, such as a market's name.
+    pub async fn news_about(&self, words: &str) -> Vec<Article> {
+        self.yahoo.news(words, 12).await.unwrap_or_default()
+    }
+
     pub fn has_finnhub(&self) -> bool {
         self.finnhub.is_some()
     }

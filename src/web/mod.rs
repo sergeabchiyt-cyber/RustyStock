@@ -42,6 +42,9 @@ use tower_http::{
     trace::TraceLayer,
 };
 
+// The desktop app shows the same logos.
+pub use {assets::file as asset, ui::logo_file};
+
 pub type App = Arc<AppState>;
 
 pub fn router(app: App) -> Router {

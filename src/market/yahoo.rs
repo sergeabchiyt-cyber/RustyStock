@@ -3,7 +3,7 @@
 //!
 //! The daily quotes are ported from OpenStock's `lib/yahoo.ts`; the stand-in is our own.
 
-use super::{Article, Company, Daily, Error, Hit, Quote, encode, http_client};
+use super::{Article, Bar, Bars, Company, Daily, Error, Hit, Listing, Quote, encode, http_client};
 use crate::{
     config::Upstreams,
     metrics::Ratios,
@@ -142,6 +142,46 @@ impl Yahoo {
         Ok(quotes)
     }
 
+    /// Prices with market values, by Yahoo's own symbols and for any market. For the desktop app.
+    pub async fn board(&self, symbols: &[String]) -> Result<Vec<Listing>, Error> {
+        const FIELDS: &str = "shortName,longName,currency,marketCap,regularMarketPrice,\
+            regularMarketChange,regularMarketChangePercent,regularMarketOpen,regularMarketDayHigh,\
+            regularMarketDayLow,regularMarketPreviousClose,regularMarketVolume,fiftyTwoWeekHigh,\
+            fiftyTwoWeekLow";
+        let mut all = vec![];
+        for batch in symbols.chunks(150) {
+            let list = encode(&batch.join(","));
+            let path = format!("/v7/finance/quote?symbols={list}&fields={}", encode(FIELDS));
+            let body = self.json_with_crumb(&path).await?;
+            let rows = body["quoteResponse"]["result"].as_array().into_iter().flatten();
+            all.extend(rows.filter_map(parse_listing));
+        }
+        Ok(all)
+    }
+
+    /// Prices over time, by Yahoo's own symbol. For the desktop app's charts.
+    pub async fn bars(&self, symbol: &str, range: &str, interval: &str) -> Result<Bars, Error> {
+        let path =
+            format!("/v8/finance/chart/{}?range={range}&interval={interval}", encode(symbol));
+        parse_bars(&self.json(&path).await?).ok_or(Error::Empty)
+    }
+
+    /// Today's course of several listings, by Yahoo's own symbols.
+    pub async fn courses(&self, symbols: &[String]) -> Result<HashMap<String, Vec<f64>>, Error> {
+        let path = format!(
+            "/v7/finance/spark?symbols={}&range=1d&interval=15m",
+            encode(&symbols.join(","))
+        );
+        let body = self.json(&path).await?;
+        let results = body["spark"]["result"].as_array().into_iter().flatten();
+        Ok(results
+            .filter_map(|row| {
+                let closes = row["response"][0]["indicators"]["quote"][0]["close"].as_array()?;
+                Some((text(&row["symbol"])?, closes.iter().filter_map(number).collect()))
+            })
+            .collect())
+    }
+
     pub async fn company(&self, symbol: &str) -> Result<Company, Error> {
         let yahoo = yahoo_history(symbol).ok_or(Error::Empty)?;
         let path = format!(
@@ -185,6 +225,47 @@ impl Yahoo {
         exact_first(&mut hits, query, |hit| &hit.symbol);
         Ok(hits)
     }
+}
+
+fn parse_listing(row: &Value) -> Option<Listing> {
+    Some(Listing {
+        symbol: text(&row["symbol"])?,
+        name: text(&row["shortName"]).or_else(|| text(&row["longName"])).unwrap_or_default(),
+        price: number(&row["regularMarketPrice"])?,
+        change: number(&row["regularMarketChange"]).unwrap_or_default(),
+        percent: number(&row["regularMarketChangePercent"]).unwrap_or_default(),
+        currency: text(&row["currency"]).unwrap_or_default(),
+        market_cap: number(&row["marketCap"]),
+        open: number(&row["regularMarketOpen"]),
+        high: number(&row["regularMarketDayHigh"]),
+        low: number(&row["regularMarketDayLow"]),
+        previous: number(&row["regularMarketPreviousClose"]),
+        volume: number(&row["regularMarketVolume"]),
+        year_high: number(&row["fiftyTwoWeekHigh"]),
+        year_low: number(&row["fiftyTwoWeekLow"]),
+    })
+}
+
+fn parse_bars(body: &Value) -> Option<Bars> {
+    let result = &body["chart"]["result"][0];
+    let quote = &result["indicators"]["quote"][0];
+    let at = |name: &str, i: usize| number(&quote[name][i]);
+    // Yahoo leaves a gap, all null, where nothing was traded.
+    let bars = result["timestamp"].as_array()?.iter().enumerate().filter_map(|(i, time)| {
+        let close = at("close", i)?;
+        Some(Bar {
+            time: time.as_i64()?,
+            open: at("open", i).unwrap_or(close),
+            high: at("high", i).unwrap_or(close),
+            low: at("low", i).unwrap_or(close),
+            close,
+            volume: at("volume", i).unwrap_or_default(),
+        })
+    });
+    let mut bars: Vec<Bar> = bars.collect();
+    // The last one can be the price right now under a time of its own, already used or earlier.
+    bars.dedup_by(|next, bar| next.time <= bar.time);
+    Some(Bars { bars, offset: result["meta"]["gmtoffset"].as_i64().unwrap_or_default() })
 }
 
 /// The day's change is Yahoo's own when it sends one, else the last two closes. TASI and the WIG
@@ -314,6 +395,25 @@ mod tests {
 
     fn chart(meta: Value, closes: Value) -> Value {
         json!({"chart": {"result": [{"meta": meta, "indicators": {"quote": [{"close": closes}]}}]}})
+    }
+
+    #[test]
+    fn bars_skip_gaps_and_repeats() {
+        let body = json!({"chart": {"result": [{
+            "meta": {"gmtoffset": -18000},
+            "timestamp": [100, 200, 300, 300],
+            "indicators": {"quote": [{
+                "open": [1.0, null, 3.0, 4.0], "high": [2.0, null, 4.0, 4.0],
+                "low": [0.5, null, 2.5, 4.0], "close": [1.5, null, 3.5, 4.0],
+                "volume": [10, null, null, 0]
+            }]}
+        }]}});
+        let found = parse_bars(&body).unwrap();
+        assert_eq!(found.offset, -18000);
+        let times: Vec<_> =
+            found.bars.iter().map(|bar| (bar.time, bar.close, bar.volume)).collect();
+        assert_eq!(times, [(100, 1.5, 10.0), (300, 3.5, 0.0)]);
+        assert_eq!(parse_bars(&json!({"chart": {"result": null}})), None);
     }
 
     #[test]

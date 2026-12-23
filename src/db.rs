@@ -284,6 +284,15 @@ impl Db {
         .await
     }
 
+    /// Whose lists the desktop app shows: it has no sign-in, so whoever was here first.
+    pub async fn first_user(&self) -> Result<Option<User>> {
+        self.call(|c| {
+            let sql = format!("SELECT {} FROM users ORDER BY id LIMIT 1", User::COLUMNS);
+            c.query_row(&sql, [], User::read).optional()
+        })
+        .await
+    }
+
     pub async fn password_hash(&self, email: String) -> Result<Option<(i64, Option<String>)>> {
         self.call(move |c| {
             c.query_row("SELECT id, password_hash FROM users WHERE email = ?1", [email], |row| {

@@ -25,12 +25,23 @@ OpenStock is made by the [Open Dev Society](https://opendevsociety.org) and its 
 
 The [Releases page](https://github.com/sergeabchiyt-cyber/RustyStock/releases) has one ready-made file for each system, with nothing to install:
 
-- **Windows 10 and 11:** put `RustyStock-windows-x64.exe` in its own folder and double-click it. The file isn't signed, so Windows may warn you first: choose **More info**, then **Run anyway**.
-- **Linux and macOS:** run `chmod +x` on the file, then start it from a terminal.
+- **Windows 10 and 11:** `RustyStock.exe` is [an app of its own](#the-windows-app). Double-click it. The file isn't signed, so Windows may warn you first: choose **More info**, then **Run anyway**.
+- **Linux and macOS:** run `chmod +x` on the file, start it from a terminal, and open <http://localhost:3000>. Your accounts and lists are in `rustystock.db`, which appears in the same folder. A `.env` file with [settings](#settings) goes there too.
 
-Then open <http://localhost:3000>. Your accounts and lists are in `rustystock.db`, which appears in the same folder. A `.env` file with [settings](#settings) goes there too.
+### The Windows app
 
-### Build it
+![The Windows app: Apple's price, chart with indicators and key figures](docs/app.webp)
+
+A native window with no browser inside: one file of about 21 MB that needs less than 100 MB of memory. Charts are drawn by TradingView's [Lightweight Charts](https://www.tradingview.com/lightweight-charts/). There is no account to make.
+
+- **It has** the nine markets, heatmaps, stock pages with six indicators, news, watchlists and price alerts, in all three languages. It has no SEC filings or emails; the website does.
+- **Alerts** are checked every minute while the app is open.
+- **Keys:** <kbd>Ctrl</kbd> <kbd>K</kbd> or <kbd>/</kbd> searches, <kbd>Ctrl</kbd> <kbd>1</kbd> to <kbd>4</kbd> change the page, <kbd>Alt</kbd> <kbd>←</kbd> goes back, and <kbd>F5</kbd> refreshes.
+- **Your lists and alerts** are in `%LOCALAPPDATA%\RustyStock`. If there is a `rustystock.db` beside the program, it uses that one instead.
+
+To build it, with the newest stable Rust: `cd app`, then `cargo build --release`.
+
+### Build the website
 
 You need [Rust](https://rustup.rs) 1.85 or newer and a C compiler, which SQLite is built with.
 
@@ -104,7 +115,7 @@ cargo clippy --all-targets
 cargo fmt
 ```
 
-Pushing a tag such as `v0.1.0` builds the ready-made files and publishes them as a release.
+Pushing a tag such as `v0.2.0` builds the ready-made files and publishes them as a release.
 
 | Where | What |
 | --- | --- |
@@ -115,6 +126,7 @@ Pushing a tag such as `v0.1.0` builds the ready-made files and publishes them as
 | `messages/` | Every text of the app, in each language |
 | `data/` | Markets, holidays, companies, logos, countries, guides |
 | `assets/app.js`, `assets/site.js` | The scripts, with no build step |
+| `app/` | The Windows app, with its own `Cargo.toml`: `src/view.rs` is the screen, `src/chart.rs` and `chart/` run Lightweight Charts without a browser |
 | `styles/` | The styles. After a change: `cd styles && npm install && npm run build` |
 
 `tests/fixtures/` has answers printed by OpenStock's own code. The tests compare the port's market hours, symbols, numbers, messages and links with them.

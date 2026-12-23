@@ -1,7 +1,7 @@
 name: Release
 
-# Pushing a tag such as v0.1.0 builds the program for each system and publishes the files,
-# so nobody has to compile it.
+# Pushing a tag such as v0.2.0 builds the program for each system and publishes the files,
+# so nobody has to compile it. Windows gets the native app, Linux and macOS the server.
 on:
   push:
     tags: ["v*"]
@@ -15,25 +15,54 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build:
-    strategy:
-      matrix:
-        include:
-          - { os: windows-latest, target: x86_64-pc-windows-msvc, from: rustystock.exe, to: RustyStock-windows-x64.exe }
-          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, from: rustystock, to: rustystock-linux-x64 }
-          - { os: macos-latest, target: aarch64-apple-darwin, from: rustystock, to: rustystock-macos-arm64 }
-    runs-on: ${{ matrix.os }}
+  windows:
+    runs-on: windows-latest
     defaults:
       run:
         shell: bash
     env:
       # Puts Microsoft's C runtime inside the .exe, so it needs no separate install.
-      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo build --release --locked --target x86_64-pc-windows-msvc
+        working-directory: app
+      - run: mv app/target/x86_64-pc-windows-msvc/release/rustystock-app.exe RustyStock.exe
+      - name: The app opens, stays open, and takes less than 100 MB
+        shell: pwsh
+        run: |
+          $env:RUSTYSTOCK_DATA = "$env:RUNNER_TEMP\data"
+          $app = Start-Process ./RustyStock.exe -PassThru
+          Start-Sleep 25
+          $app.Refresh()
+          if ($app.HasExited) { throw "It closed with code $($app.ExitCode)" }
+          $title = $app.MainWindowTitle
+          $memory = [math]::Round($app.WorkingSet64 / 1MB)
+          $private = [math]::Round($app.PrivateMemorySize64 / 1MB)
+          $disk = [math]::Round(((Get-Item RustyStock.exe).Length + (Get-ChildItem $env:RUSTYSTOCK_DATA -Recurse | Measure-Object Length -Sum).Sum) / 1MB)
+          Write-Output "Window: $title. Memory: $memory MB, $private MB of it private. Disk: $disk MB."
+          Stop-Process $app
+          if (-not $title) { throw "It has no window" }
+          if ($memory -ge 100) { throw "It takes $memory MB of memory" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RustyStock.exe
+          path: RustyStock.exe
+          if-no-files-found: error
+
+  server:
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, to: rustystock-linux-x64 }
+          - { os: macos-latest, target: aarch64-apple-darwin, to: rustystock-macos-arm64 }
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install 1.85 --profile minimal && rustup default 1.85 && rustup target add ${{ matrix.target }}
       - run: cargo build --release --locked --target ${{ matrix.target }}
-      - run: mv target/${{ matrix.target }}/release/${{ matrix.from }} ${{ matrix.to }}
+      - run: mv target/${{ matrix.target }}/release/rustystock ${{ matrix.to }}
       - name: The program starts and answers
         run: |
           ./${{ matrix.to }} &
@@ -47,7 +76,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: build
+    needs: [windows, server]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:

@@ -1,0 +1,307 @@
+{
+ "heatmap": [
+  "Heatmap",
+  "Mapa rynku",
+  "خريطة السوق"
+ ],
+ "markets": [
+  "Markets",
+  "Rynki",
+  "الأسواق"
+ ],
+ "alerts": [
+  "Alerts",
+  "Alerty",
+  "التنبيهات"
+ ],
+ "watchlist": [
+  "Watchlist",
+  "Obserwowane",
+  "قائمة المتابعة"
+ ],
+ "search": [
+  "Search stocks",
+  "Szukaj spółek",
+  "ابحث عن الأسهم"
+ ],
+ "gainers": [
+  "Gainers",
+  "Wzrosty",
+  "الأكثر ارتفاعًا"
+ ],
+ "losers": [
+  "Losers",
+  "Spadki",
+  "الأكثر انخفاضًا"
+ ],
+ "figures": [
+  "Key figures",
+  "Kluczowe dane",
+  "الأرقام الرئيسية"
+ ],
+ "trend": [
+  "Trend",
+  "Trend",
+  "الاتجاه"
+ ],
+ "strongUp": [
+  "Strong uptrend",
+  "Silny trend wzrostowy",
+  "اتجاه صاعد قوي"
+ ],
+ "up": [
+  "Uptrend",
+  "Trend wzrostowy",
+  "اتجاه صاعد"
+ ],
+ "mixed": [
+  "Mixed",
+  "Mieszany",
+  "متباين"
+ ],
+ "down": [
+  "Downtrend",
+  "Trend spadkowy",
+  "اتجاه هابط"
+ ],
+ "strongDown": [
+  "Strong downtrend",
+  "Silny trend spadkowy",
+  "اتجاه هابط قوي"
+ ],
+ "rising": [
+  "rising",
+  "rosnące",
+  "صاعد"
+ ],
+ "level": [
+  "level",
+  "neutralne",
+  "محايد"
+ ],
+ "falling": [
+  "falling",
+  "spadające",
+  "هابط"
+ ],
+ "trendNote": [
+  "Averages and oscillators on daily prices. Not advice.",
+  "Średnie i oscylatory z cen dziennych. To nie jest porada.",
+  "متوسطات ومؤشرات على الأسعار اليومية. ليست نصيحة."
+ ],
+ "yearRange": [
+  "52-week range",
+  "Zakres 52 tygodni",
+  "نطاق 52 أسبوعًا"
+ ],
+ "volume": [
+  "Volume",
+  "Wolumen",
+  "حجم التداول"
+ ],
+ "candles": [
+  "Candles",
+  "Świece",
+  "شموع"
+ ],
+ "news": [
+  "News",
+  "Wiadomości",
+  "الأخبار"
+ ],
+ "noNews": [
+  "No recent news.",
+  "Brak nowych wiadomości.",
+  "لا توجد أخبار حديثة."
+ ],
+ "loading": [
+  "Loading…",
+  "Wczytywanie…",
+  "جارٍ التحميل…"
+ ],
+ "noChart": [
+  "No price history for this one.",
+  "Brak historii cen.",
+  "لا يوجد سجل أسعار."
+ ],
+ "fullChart": [
+  "Full chart",
+  "Pełny wykres",
+  "الرسم الكامل"
+ ],
+ "openPage": [
+  "Open",
+  "Otwórz",
+  "فتح"
+ ],
+ "offline": [
+  "No connection. Trying again.",
+  "Brak połączenia. Ponawiam próbę.",
+  "لا يوجد اتصال. تجري إعادة المحاولة."
+ ],
+ "updated": [
+  "Prices at {time}",
+  "Ceny z {time}",
+  "الأسعار عند {time}"
+ ],
+ "waiting": [
+  "Getting prices…",
+  "Pobieram ceny…",
+  "جارٍ جلب الأسعار…"
+ ],
+ "chartsBy": [
+  "Charts by TradingView",
+  "Wykresy: TradingView",
+  "الرسوم من TradingView"
+ ],
+ "day": [
+  "1D",
+  "1D",
+  "يوم"
+ ],
+ "week": [
+  "5D",
+  "5D",
+  "5 أيام"
+ ],
+ "month": [
+  "1M",
+  "1M",
+  "شهر"
+ ],
+ "halfYear": [
+  "6M",
+  "6M",
+  "6 أشهر"
+ ],
+ "thisYear": [
+  "YTD",
+  "YTD",
+  "هذا العام"
+ ],
+ "year": [
+  "1Y",
+  "1R",
+  "سنة"
+ ],
+ "fiveYears": [
+  "5Y",
+  "5L",
+  "5 سنوات"
+ ],
+ "all": [
+  "Max",
+  "Max",
+  "الكل"
+ ],
+ "over": [
+  "in this period",
+  "w tym okresie",
+  "في هذه الفترة"
+ ],
+ "alertNote": [
+  "Checked every minute while RustyStock is open.",
+  "Sprawdzane co minutę, gdy RustyStock jest otwarty.",
+  "يُفحص كل دقيقة أثناء فتح RustyStock."
+ ],
+ "noAlerts": [
+  "No alerts yet",
+  "Brak alertów",
+  "لا توجد تنبيهات بعد"
+ ],
+ "noAlertsText": [
+  "Open a stock or a coin and press “Set alert”.",
+  "Otwórz spółkę lub kryptowalutę i naciśnij „Ustaw alert”.",
+  "افتح سهمًا أو عملة واضغط «تعيين تنبيه»."
+ ],
+ "wentOff": [
+  "{symbol} reached your alert",
+  "{symbol} osiągnął Twój alert",
+  "بلغ {symbol} التنبيه الذي ضبطته"
+ ],
+ "wentOffAt": [
+  "Went off at {price}",
+  "Zadziałał przy {price}",
+  "انطلق عند {price}"
+ ],
+ "starred": [
+  "Starred",
+  "Ulubione",
+  "المميزة بنجمة"
+ ],
+ "emptyList": [
+  "Nothing here yet",
+  "Na razie pusto",
+  "لا شيء هنا بعد"
+ ],
+ "emptyListText": [
+  "Search for a stock and add it to follow its price here.",
+  "Wyszukaj spółkę i dodaj ją, aby śledzić tu jej cenę.",
+  "ابحث عن سهم وأضفه لتتابع سعره هنا."
+ ],
+ "addStock": [
+  "Add a stock",
+  "Dodaj spółkę",
+  "أضف سهمًا"
+ ],
+ "name": [
+  "Name",
+  "Nazwa",
+  "الاسم"
+ ],
+ "today": [
+  "Today",
+  "Dziś",
+  "اليوم"
+ ],
+ "price": [
+  "Price",
+  "Cena",
+  "السعر"
+ ],
+ "change": [
+  "Change",
+  "Zmiana",
+  "التغير"
+ ],
+ "hoverHint": [
+  "Point at a tile for its price. Click to open it.",
+  "Wskaż kafelek, aby zobaczyć cenę. Kliknij, aby otworzyć.",
+  "أشر إلى مربع لرؤية سعره، وانقر لفتحه."
+ ],
+ "sizedBy": [
+  "Size: market value. Color: today’s change.",
+  "Rozmiar: kapitalizacja. Kolor: dzisiejsza zmiana.",
+  "الحجم: القيمة السوقية. اللون: تغير اليوم."
+ ],
+ "setAlert": [
+  "Set alert",
+  "Ustaw alert",
+  "تعيين تنبيه"
+ ],
+ "delete": [
+  "Delete list",
+  "Usuń listę",
+  "حذف القائمة"
+ ],
+ "pick": [
+  "↑ ↓ to choose, Enter to open, Esc to close",
+  "↑ ↓ wybór, Enter otwiera, Esc zamyka",
+  "↑ ↓ للاختيار، Enter للفتح، Esc للإغلاق"
+ ],
+ "closesIn": [
+  "Closes in {time}",
+  "Zamknięcie za {time}",
+  "يغلق بعد {time}"
+ ],
+ "opensIn": [
+  "Opens in {time}",
+  "Otwarcie za {time}",
+  "يفتح بعد {time}"
+ ],
+ "lastDay": [
+  "24 hours",
+  "24 godziny",
+  "24 ساعة"
+ ]
+}

@@ -37,13 +37,16 @@ fn kind(name: &str) -> Option<&'static str> {
     })
 }
 
+pub fn file(name: &str) -> Option<&'static [u8]> {
+    FILES.binary_search_by(|(known, _)| known.cmp(&name)).ok().map(|at| FILES[at].1)
+}
+
 pub async fn serve(Path(path): Path<String>) -> Response {
-    let file = FILES.binary_search_by(|(name, _)| name.cmp(&path.as_str())).ok();
-    match file.zip(kind(&path)) {
-        Some((at, kind)) => {
+    match file(&path).zip(kind(&path)) {
+        Some((bytes, kind)) => {
             let cached = "public, max-age=31536000, immutable";
             let headers = [(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, cached)];
-            (headers, FILES[at].1).into_response()
+            (headers, bytes).into_response()
         }
         None => StatusCode::NOT_FOUND.into_response(),
     }
