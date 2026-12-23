@@ -7,6 +7,7 @@ use rustystock::{
     messages::Lang,
     symbols::{to_yahoo, yahoo_history},
 };
+use std::collections::BTreeSet;
 
 fn market() -> Market {
     Market::new(&Config { sec_contact: Some("admin@example.com".into()), ..Config::default() })
@@ -33,13 +34,14 @@ async fn yahoo_prices_what_finnhub_would() {
 async fn yahoo_prices_riyadh_and_warsaw() {
     let market = market();
     for each in markets::MARKETS.iter().filter(|each| each.yahoo) {
-        let symbols: Vec<String> = each
+        let symbols: BTreeSet<String> = each
             .groups
             .iter()
             .flat_map(|group| group.symbols.iter())
             .map(|(symbol, _)| symbol.clone())
             .chain(each.pulse.iter().map(|tile| tile.symbol.clone()))
             .collect();
+        let symbols: Vec<String> = symbols.into_iter().collect();
         let quotes = market.daily(&symbols).await;
         let missing: Vec<_> = symbols.iter().filter(|s| !quotes.contains_key(*s)).collect();
         println!("{}: {} quotes, missing {missing:?}", each.id, quotes.len());

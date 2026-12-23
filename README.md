@@ -1,23 +1,23 @@
 # RustyStock
 
-A stock market dashboard you run yourself. One program, one database file, no accounts with data providers.
+A Rust port of [OpenStock](https://github.com/Open-Dev-Society/OpenStock): TradingView charts, watchlists, price alerts and nine markets, on your own server. One program and one database file.
 
-![The United States market page: four indexes with sparklines above a heatmap of large companies](docs/markets.png)
+![The dashboard: index prices, leading companies and a heatmap of the S&P 500](docs/dashboard.webp)
 
-RustyStock covers the same ground as [OpenStock](https://github.com/Open-Dev-Society/OpenStock), written from scratch in Rust. It shares no code, text or artwork with OpenStock, and isn't affiliated with it.
+OpenStock is made by the [Open Dev Society](https://opendevsociety.org) and its contributors. This port keeps its features, rules, texts and design, and replaces what runs them: Next.js, MongoDB, Inngest and Kit became Rust, SQLite and plain SMTP. RustyStock is a separate project, not run or endorsed by them. [NOTICE.md](NOTICE.md) says what came from where.
 
 ## What it does
 
-- **Nine markets:** the United States, India, Germany, Canada, Australia, Saudi Arabia, Poland, crypto and currencies. Each has its main indexes, a heatmap, the biggest moves, a sortable table and news.
-- **Charts:** candles or a line, from one day to the full history. Twelve indicators, from moving averages and Bollinger bands to VWAP, RSI, MACD, Stochastic and ATR. Trend lines, price levels, rectangles and Fibonacci stay where you drew them.
-- **Company pages:** revenue and profit by year and quarter, margins, valuation, dividends, analyst targets, a technical summary, news and SEC filings.
+- **A dashboard for nine markets:** the United States, India, Germany, Canada, Australia, Saudi Arabia, Poland, crypto and forex, with market hours, index prices, a heatmap and news.
+- **Company pages:** a TradingView chart with your own indicators, key figures, technicals, financials, and SEC filings for the S&P 500 and the Nasdaq-100.
 - **Watchlists:** 50 starred symbols, plus ten named lists of 50.
-- **Alerts:** a price, or the 20, 50, 100 or 200-day average being crossed. They show in the app, and by email if you set up SMTP.
-- **A weekly email,** for those who ask for it, with an optional summary written by a language model you choose.
-- **English, Polish and Arabic,** in light and dark, from phones to wide screens. Arabic is laid out right to left.
-- **Search** anything Yahoo Finance lists. Press <kbd>/</kbd> or <kbd>Ctrl</kbd> <kbd>K</kbd>.
+- **Price alerts** on US stocks and crypto: a price, or the 20, 50, 100 or 200-day average being crossed. They show on the watchlist page, and by email once you set up SMTP.
+- **A weekly email** with the market's news, for those who ask for it.
+- **Search with <kbd>⌘K</kbd>** or <kbd>Ctrl</kbd> <kbd>K</kbd>, and pages that open as tabs.
+- **English, Polish and Arabic,** with Arabic laid out right to left.
+- **Public pages:** a home page, a directory of 518 US companies, six guides, help, and how it works.
 
-![A stock page: the price, and a one-year candle chart with moving averages](docs/stock.png)
+![A company page: Apple's price, key figures, SEC filings and chart](docs/stock.webp)
 
 ## Run it
 
@@ -37,12 +37,12 @@ docker compose up --build
 
 ### On a server
 
-1. Build with `cargo build --release` and copy `target/release/rustystock` over. Pages, fonts and scripts are inside it.
+1. Build with `cargo build --release` and copy `target/release/rustystock` over. Pages, fonts, logos and scripts are inside it.
 2. Put a reverse proxy with HTTPS in front, such as Caddy or nginx, and set `BASE_URL` to your public address and `TRUST_PROXY=true`.
-3. Create your account, then set `ALLOW_SIGNUPS=false` if it's only for you. `REQUIRE_LOGIN=true` hides every page from visitors.
+3. Create your account, then set `ALLOW_SIGNUPS=false` if it's only for you.
 4. Back up the database file. It holds all accounts, lists and alerts.
 
-`rustystock check` tests your settings, market data and email, and tells you what's wrong.
+`rustystock check` tests your settings, market data, email and language model, and tells you what's wrong.
 
 ## Settings
 
@@ -50,62 +50,64 @@ Everything is optional. Set environment variables, or copy [`.env.example`](.env
 
 | To get | Set |
 | --- | --- |
-| Alerts and password resets by email | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` |
-| Real-time US prices | `FINNHUB_API_KEYS` |
-| SEC filings on US stocks | `SEC_CONTACT_EMAIL` |
+| Prices, news and search from Finnhub instead of Yahoo Finance | `FINNHUB_API_KEYS` |
+| Alerts, password resets and the weekly email | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` |
+| SEC filings on company pages | `SEC_CONTACT_EMAIL` |
+| Hourly prices, to share one key between many people. Turns alerts off | `DATA_MODE=cached` |
 | Google or GitHub sign-in | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, or the `GITHUB_` pair |
+| Welcome and weekly emails written by a language model | `GEMINI_API_KEY`, `MINIMAX_API_KEY`, `SIRAY_API_KEY`, or `AI_BASE_URL`, `AI_API_KEY` and `AI_MODEL` |
+| Sentiment from Reddit, X, news and Polymarket | `ADANOS_API_KEY` |
+| News scored for relevance | `ALPHAI_API_KEY` |
 | A link to your own version's source on every page | `SOURCE_URL` |
-| A written summary in the weekly email | `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL` |
 
 Without SMTP, password reset links are written to the server's log.
 
-## Where the prices come from
+## Where the data comes from
 
-Prices, charts, company figures and news come from Yahoo Finance. Its endpoints need no key, but they aren't an official API: they can change or refuse requests without notice, and Yahoo's terms are written with personal use in mind. Check them before you put this in front of the public.
+Charts, heatmaps, technicals and financials are [TradingView](https://www.tradingview.com/widget/) widgets, loaded in the visitor's browser with their branding intact.
 
-Prices can be delayed by 15 minutes or more, depending on the exchange. Stock pages say how late. When Yahoo stops answering, RustyStock keeps showing the last prices it has.
+Prices beside them come from [Finnhub](https://finnhub.io) when you set a key, and from Yahoo Finance otherwise. Finnhub's free plan is for personal use. Yahoo's endpoints need no key, but they aren't an official API: they can change or refuse requests without notice, and their terms are written with personal use in mind. Check both before you put this in front of the public. The public pages never print these prices.
 
 Nothing here is financial advice.
 
-## API
+## What is different from OpenStock
 
-The pages use a small JSON API that you can use too. It's described at `/api` on your server.
-
-```sh
-curl 'localhost:3000/api/quotes?symbols=AAPL,BTC-USD'
-curl 'localhost:3000/api/candles/SAP.DE?range=6m&indicators=sma50,rsi'
-```
+- No sponsors, donations, testimonials, changelog, terms page or paid plan. The home page is adapted to that.
+- It works without a Finnhub key.
+- Realtime mode is the default, and a setting instead of a build option.
+- An alert also shows on the watchlist page when it fires, so it's useful without email.
+- The weekly email goes to people who turn it on in their profile, from your own mail server instead of Kit.
+- You can delete your account, set a password after signing in with Google or GitHub, and close sign-ups.
+- Pages are HTML from the server. Forms, lists and alerts work without JavaScript; charts, search and live prices need it.
 
 ## Working on it
 
 ```sh
-cargo test                              # everything, against stand-ins for Yahoo, GitHub and SMTP
-cargo test --test live -- --ignored     # checks every listed symbol against the real Yahoo
+cargo test                              # everything, against stand-ins for the services
+cargo test --test live -- --ignored     # the real Yahoo Finance and SEC
 cargo clippy --all-targets
 cargo fmt
 ```
 
 | Where | What |
 | --- | --- |
-| `src/market/` | Yahoo, Finnhub and SEC clients, and the list of markets |
-| `src/web/` | Pages, forms and the JSON API |
-| `src/ta.rs` | Indicators |
-| `src/jobs.rs` | Alerts and the weekly email |
-| `src/i18n.rs` | Every piece of text, in every language |
-| `assets/` | Styles and scripts, with no build step |
+| `src/market/` | Finnhub, Yahoo, SEC, Adanos and AlphAI clients, and the cache in front of them |
+| `src/markets.rs`, `src/symbols.rs` | Market hours and holidays, and how each service spells a symbol |
+| `src/web/` | Pages, forms and what the script asks for |
+| `src/jobs.rs`, `src/emails.rs` | Alerts, the weekly email and the welcome email |
+| `messages/` | Every text of the app, in each language |
+| `data/` | Markets, holidays, companies, logos, countries, guides |
+| `assets/app.js`, `assets/site.js` | The scripts, with no build step |
+| `styles/` | The styles. After a change: `cd styles && npm install && npm run build` |
 
-To add a language, add a variant to `Lang` and a column to the table in `src/i18n.rs`. A missing translation doesn't compile.
+`tests/fixtures/` has answers printed by OpenStock's own code. The tests compare the port's market hours, symbols, numbers, messages and links with them.
 
-To add a market, add an entry to `src/market/universe.rs`, then run the live test.
-
-Pages work without JavaScript, apart from the chart. Please keep it that way.
+The styles are built with Tailwind, and the result, `assets/app.css`, is in the repository. You only need Node to change them.
 
 ## License
 
-Copyright © 2026 RustyStock contributors.
-
-RustyStock is free software under the [GNU Affero General Public License, version 3](LICENSE). You can use, change and share it, including commercially. If you share it, or let people use a changed version over a network, you have to offer them the source of that version under the same license. It comes without any warranty.
+RustyStock is free software under the [GNU Affero General Public License, version 3](LICENSE), like OpenStock. You can use, change and share it, including commercially. If you share it, or let people use a changed version over a network, you have to offer them the source of that version under the same license. It comes without any warranty.
 
 Set `SOURCE_URL` to where your version lives, and every page links to it.
 
-The fonts in `assets/fonts` are Archivo and Readex Pro, under the SIL Open Font License. The company list in `data/` comes from the SEC and is in the public domain.
+Copyright © the Open Dev Society and the OpenStock contributors, for the work this is ported from. Copyright © 2026 RustyStock contributors, for the port.

@@ -1,5 +1,6 @@
 //! Everything the pages know about companies and prices. This decides who is asked and how long
-//! an answer is kept.
+//! an answer is kept. Ported from OpenStock's `lib/actions/finnhub.actions.ts`,
+//! `lib/actions/market.actions.ts` and `lib/market-data.ts`, with Yahoo standing in for Finnhub.
 
 pub mod adanos;
 pub mod alphai;

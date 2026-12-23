@@ -8,6 +8,7 @@ use crate::{
     config::Upstreams,
     metrics::Ratios,
     symbols::{exact_first, yahoo_currency, yahoo_history},
+    tickers,
 };
 use serde_json::Value;
 use std::{collections::HashMap, time::Duration};
@@ -176,7 +177,10 @@ impl Yahoo {
     }
 
     pub async fn search(&self, query: &str) -> Result<Vec<Hit>, Error> {
-        let path = format!("/v1/finance/search?q={}&newsCount=0&quotesCount=15", encode(query));
+        // It knows BRK.B as BRK-B. Only for tickers in our own list: "VOD.L" is a stock in London.
+        let ticker = tickers::find(query).and_then(|ticker| yahoo_history(&ticker.symbol));
+        let asked = ticker.as_deref().unwrap_or(query);
+        let path = format!("/v1/finance/search?q={}&newsCount=0&quotesCount=15", encode(asked));
         let mut hits = parse_search(&self.json(&path).await?);
         exact_first(&mut hits, query, |hit| &hit.symbol);
         Ok(hits)

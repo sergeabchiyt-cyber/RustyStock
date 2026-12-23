@@ -1,4 +1,5 @@
-//! What the browser script asks for: prices to keep on screen, and search results.
+//! What the browser script asks for: prices to keep on screen, search results, market clocks.
+//! Ported from OpenStock's `app/api/quotes/` and `searchStocks`.
 
 use super::{Ctx, SignedIn, problem, shell::search_hit};
 use crate::{

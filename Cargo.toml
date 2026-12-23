@@ -3,7 +3,7 @@ name = "rustystock"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
-description = "Self-hosted market dashboard: charts, watchlists and price alerts in a single Rust binary"
+description = "A Rust port of OpenStock: charts, watchlists and price alerts in one self-hosted program"
 license = "AGPL-3.0-only"
 # Shown as the "Source code" link on every page. SOURCE_URL overrides it.
 #repository = "https://github.com/YOUR-USERNAME/RustyStock"

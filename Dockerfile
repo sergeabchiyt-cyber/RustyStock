@@ -6,9 +6,12 @@ COPY Cargo.toml Cargo.lock LICENSE ./
 RUN mkdir src && echo 'fn main() {}' > src/main.rs && touch src/lib.rs \
     && cargo build --release --locked && rm -r src
 
+COPY build.rs ./
 COPY src src
-COPY assets assets
+COPY migrations migrations
+COPY messages messages
 COPY data data
+COPY assets assets
 RUN touch src/main.rs src/lib.rs && cargo build --release --locked \
     && mkdir /empty
 

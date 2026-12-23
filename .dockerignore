@@ -4,3 +4,6 @@ target
 .env
 *.db*
 docs
+**/node_modules
+tests
+styles
