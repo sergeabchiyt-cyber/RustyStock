@@ -518,10 +518,10 @@ pub fn alert_dialog(ctx: &Ctx) -> Markup {
                 input type="hidden" name="symbol";
                 (choices("kind", t("CreateAlertModal.alertOn"), &[pair("price", "CreateAlertModal.typePrice"), pair("sma", "CreateAlertModal.typeSma")]))
                 div class="group-has-[[value=sma]:checked]:hidden" {
-                    (choices("side", t("CreateAlertModal.conditionLabel"), &[pair("above", "CreateAlertModal.risesAbove"), pair("below", "CreateAlertModal.fallsBelow")]))
+                    (choices("side", t("CreateAlertModal.conditionLabel"), &[pair("ABOVE", "CreateAlertModal.risesAbove"), pair("BELOW", "CreateAlertModal.fallsBelow")]))
                 }
                 div class="hidden group-has-[[value=sma]:checked]:block" {
-                    (choices("cross", t("CreateAlertModal.conditionLabel"), &[pair("above", "CreateAlertModal.crossesAbove"), pair("below", "CreateAlertModal.crossesBelow")]))
+                    (choices("cross", t("CreateAlertModal.conditionLabel"), &[pair("ABOVE", "CreateAlertModal.crossesAbove"), pair("BELOW", "CreateAlertModal.crossesBelow")]))
                 }
                 div class="hidden flex-col gap-2 group-has-[[value=sma]:checked]:flex" {
                     span class="form-label" { (t("CreateAlertModal.smaPeriodLabel")) }
@@ -614,7 +614,6 @@ pub async fn create_alert(
     let flash = if added == Added::Full {
         Flash::bad("Errors.alertLimit", [("max", MAX_ACTIVE_ALERTS.into())])
     } else {
-        let word = if side == Side::Above { "ABOVE" } else { "BELOW" };
         let (key, period, level) = match condition {
             Condition::Price(_, level) => ("CreateAlertModal.created", 0, level),
             Condition::Average(_, period, level) => ("CreateAlertModal.createdSma", period, level),
@@ -623,7 +622,7 @@ pub async fn create_alert(
             key,
             [
                 ("symbol", symbol.into()),
-                ("condition", word.into()),
+                ("condition", side.id().into()),
                 ("price", price(level, "USD").into()),
                 ("period", period.into()),
             ],

@@ -245,7 +245,9 @@ fn parse_company(r: &Value) -> Company {
     let earnings = number(&r["calendarEvents"]["earnings"]["earningsDate"][0]);
     Company {
         name: name_in(price),
-        exchange: text(&price["exchangeName"]),
+        // "NasdaqGS", "NasdaqGM" and "NasdaqCM" are its three tiers.
+        exchange: text(&price["exchangeName"])
+            .map(|name| if name.starts_with("Nasdaq") { "NASDAQ".into() } else { name }),
         industry: text(&r["assetProfile"]["industry"]),
         logo: None,
         is_company,

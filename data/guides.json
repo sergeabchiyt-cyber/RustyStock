@@ -61,7 +61,7 @@
       {
         "heading": "How fresh the numbers are",
         "paragraphs": [
-          "Two modes. Realtime is the default: with a Finnhub key, prices on screen refresh every 15 seconds and price alerts are checked every five minutes. Cached mode (DATA_MODE=cached) refreshes about once an hour and shares each price between everyone on the server, which stretches one free key over many people. Price alerts are off in that mode.",
+          "Two modes. Realtime is the default: prices on screen refresh every 15 seconds and price alerts are checked every five minutes. Cached mode (DATA_MODE=cached) refreshes about once an hour and shares each price between everyone on the server, which stretches one free key over many people. Price alerts are off in that mode.",
           "Alerts, password resets and the Monday summary go out through any SMTP mailbox. Without one, an alert still triggers and shows on the watchlist page. An AI provider key adds a written summary to the Monday email. Leave both unset and the charts and watchlists still work."
         ]
       },

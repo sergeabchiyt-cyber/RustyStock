@@ -115,7 +115,7 @@ fn language_menu(ctx: &Ctx, id: &str, trigger: Markup) -> Markup {
 fn footer(ctx: &Ctx, id: &str, class: &str) -> Markup {
     let lang = ctx.lang;
     let trigger = html! {
-        button type="button" popovertarget=(id) aria-label=(format!("{}: {}", lang.t("Language.label"), lang.name())) {
+        button type="button" class="inline-flex items-center gap-1.5 [&_svg]:size-3.5" popovertarget=(id) aria-label=(format!("{}: {}", lang.t("Language.label"), lang.name())) {
             (icon("languages", "")) span lang=(lang.code()) { (lang.name()) }
         }
     };
@@ -287,14 +287,14 @@ fn search(ctx: &Ctx) -> Markup {
     let t = |key| ctx.t(key);
     html! {
         dialog id="search" data-slot="dialog-content" aria-label=(t("Sidebar.searchStocks"))
-            class="search-dialog dialog fixed top-[50%] left-[50%] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] overflow-hidden rounded-2xl border p-0" {
+            class="search-dialog dialog fixed top-[50%] left-[50%] w-full max-w-[calc(100%-2rem)] sm:max-w-lg translate-x-[-50%] translate-y-[-50%] overflow-hidden rounded-2xl border p-0" {
             div class="search-field" {
-                div data-slot="command-input-wrapper" class="flex h-12 flex-1 items-center gap-2 border-b px-3" {
+                div data-slot="command-input-wrapper" class="flex h-14 flex-1 items-center gap-2 px-3" {
                     (icon("search", "size-5 shrink-0 opacity-50"))
                     input type="text" role="combobox" autocomplete="off" autocorrect="off" spellcheck="false"
                         aria-expanded="true" aria-controls="search-results" aria-autocomplete="list"
                         placeholder=(t("SearchCommand.placeholder")) aria-label=(t("SearchCommand.placeholder"))
-                        class="search-input flex h-12 w-full rounded-md bg-transparent py-3 outline-hidden";
+                        class="search-input flex w-full rounded-md bg-transparent py-3 outline-hidden";
                 }
                 (icon("loader-circle", "search-loader hidden"))
                 button type="button" data-close-dialog data-slot="dialog-close" aria-label=(t("Common.close"))

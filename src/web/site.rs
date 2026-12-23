@@ -308,7 +308,7 @@ fn footer(ctx: &Ctx) -> Markup {
                 div class="grid min-[996px]:grid-cols-12" {
                     div class="px-[var(--cell)] py-10 min-[996px]:col-span-7 min-[996px]:py-14" {
                         a href="/" aria-label="RustyStock home" class="inline-block text-[32px] min-[996px]:text-[44px]" { (wordmark("[&_svg]:size-[1.2em]")) }
-                        p class="os-read mt-5 max-w-[400px]" { "A free, open-source alternative to expensive market platforms." }
+                        p class="os-read mt-5 max-w-[400px]" { bdi { "A free, open-source alternative to expensive market platforms." } }
                     }
                     nav aria-label="Footer" class="grid grid-cols-2 border-[var(--line)] max-[995px]:border-t sm:grid-cols-3 min-[996px]:col-span-5 min-[996px]:border-l" {
                         @for (index, (name, links)) in columns.iter().enumerate() {
@@ -327,10 +327,13 @@ fn footer(ctx: &Ctx) -> Markup {
                     }
                 }
                 div class="os-rule-t os-label flex flex-wrap items-center justify-between gap-x-8 gap-y-3 px-[var(--cell)] py-6 text-[var(--muted)]" {
-                    p { "RustyStock shows market information. It is not financial advice." }
-                    p class="flex flex-wrap items-center gap-x-1" {
-                        "A Rust port of " (ink_link(OPENSTOCK, "OpenStock"))
-                        " by " (ink_link("https://opendevsociety.org", "Open Dev Society")) " · AGPL-3.0"
+                    p { bdi { "RustyStock shows market information. It is not financial advice." } }
+                    // Isolated, as it stays in English on the Arabic pages.
+                    p {
+                        bdi {
+                            "A Rust port of " (ink_link(OPENSTOCK, "OpenStock")) " by "
+                            (ink_link("https://opendevsociety.org", "Open Dev Society")) " · AGPL-3.0"
+                        }
                     }
                 }
             }

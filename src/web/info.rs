@@ -205,7 +205,7 @@ const STACK: [[&str; 3]; 9] = [
 
 pub async fn api_docs(ctx: Ctx) -> Response {
     let modes = [
-        ("Realtime", "Every 15 seconds", html! { "The default. With a Finnhub key, prices on screen refresh live and price alerts are on." }),
+        ("Realtime", "Every 15 seconds", html! { "The default. Prices on screen refresh live, and price alerts are on." }),
         ("Cached", "Hourly", html! { "Set " (code("DATA_MODE=cached")) " and quotes are fetched once an hour and shared by every user, so cost grows with symbols, not people. Price alerts are off." }),
     ];
     let lead = html! { b { "A transparent look at what happens behind your market data and emails." } };

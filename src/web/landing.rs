@@ -566,7 +566,7 @@ fn pages_view(ctx: &Ctx) -> Markup {
             div data-panel="page" data-for=(symbol) hidden[symbol != "AAPL"] class="os-wipe-right flex min-h-0 flex-1 flex-col [&[hidden]]:hidden" {
                 div class="flex shrink-0 flex-wrap items-center gap-5 px-[var(--cell)] py-8" {
                     (company_logo(symbol, company.name, 56, ""))
-                    div class="min-w-0 flex-1" {
+                    div class="min-w-[220px] flex-1" {
                         p class="os-h2" { (company.name) }
                         p class="os-label mt-1 text-[var(--muted)]" { (sector) ". Filings from SEC EDGAR." }
                     }
@@ -693,7 +693,7 @@ fn freshness(ctx: &Ctx) -> Markup {
             }
             div class="os-container os-rule-b grid gap-4 p-[var(--cell)] min-[996px]:grid-cols-12 min-[996px]:items-center" {
                 h3 class="os-h4 min-[996px]:col-span-3" { "Free, both ways" }
-                p class="os-desc min-[996px]:col-span-6" { "Realtime needs a free Finnhub key and turns on price alerts. Cached stretches one key over many people. Point at any minute to compare the two." }
+                p class="os-desc min-[996px]:col-span-6" { "Realtime is the default and turns on price alerts. Cached stretches one free Finnhub key over many people. Point at any minute to compare the two." }
                 div class="min-[996px]:col-span-3 min-[996px]:justify-self-end" { (second_button("#self-host", html! { "See the setup" })) }
             }
         }
@@ -897,12 +897,12 @@ fn community(ctx: &Ctx) -> Markup {
                     }
                     ul class="grid grid-flow-dense grid-cols-2 gap-px min-[640px]:grid-cols-4 min-[996px]:grid-cols-6" {
                         @for (index, (handle, pulls)) in CODERS.iter().enumerate() { (coder(index, handle, *pulls)) }
-                        li class="col-span-2 bg-[var(--paper)]" {
-                            div class="flex size-full flex-col items-start justify-between gap-6 bg-[var(--tint)] p-4" {
-                                p class="os-h4" { "Add your own +" }
-                                @match &ctx.app.config.source_url {
-                                    Some(url) => (second_button(url, html! { "RustyStock’s code" })),
-                                    None => (second_button(OPENSTOCK, html! { "Start with OpenStock" })),
+                        // One cell, which makes the last row full at every width.
+                        li class="bg-[var(--paper)]" {
+                            div class="flex size-full flex-col justify-between gap-2 bg-[var(--tint)] p-4" {
+                                span class="text-[16px] font-medium leading-5" { "Add your own" }
+                                span class="os-label" {
+                                    (text_link(ctx.app.config.source_url.as_deref().unwrap_or(OPENSTOCK), "Read the code"))
                                 }
                             }
                         }

@@ -99,3 +99,9 @@ body:has(.tv-frame[data-expanded]) { overflow: hidden; }
   .dialog[open], .dialog[open]::backdrop, .menu:popover-open, .toast { animation: none; }
   .drawer { transition: none; }
 }
+
+/* TradingView's pages are light-scheme ones drawn transparent. Inside a dark scheme the browser paints them white. */
+iframe { color-scheme: light; }
+
+/* OpenStock has a row about its latest release above every page. Without it, a page that starts with a panel needs room. */
+:root:has(.shell) .workspace-inner > .hatch:first-child { margin-top: 16px; }

@@ -364,7 +364,7 @@ const alertHint = () => {
   const target = parseFloat(form.elements.price.value);
   const { none, now: only, away, metAbove, metBelow } = hint.dataset;
   const distance = now && Number.isFinite(target) ? ((target - now) / now) * 100 : null;
-  const above = form.elements.side.value === "above";
+  const above = form.elements.side.value === "ABOVE";
   const met = distance !== null && (above ? distance <= 0 : distance >= 0);
   hint.toggleAttribute("data-met", met);
   const price = dollars.format(now);
